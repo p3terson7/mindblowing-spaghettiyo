@@ -814,6 +814,34 @@ function updateSelfStatus(entries) {
   updateSelfPunchAvailability();
 }
 
+function renderSelfEntryInspector(entry) {
+  const addAttribute = renderSelfEntryCommentAttribute(entry);
+  const context = [entry.overtimeCode, entry.paymentOption && formatPaymentOptionValue(entry.paymentOption), entry.reasonCode]
+    .filter(Boolean).join(" | ");
+  return renderCalendarEntryDetails(entry, {
+    project: getSelfProjectByCode(entry.projectCode),
+    context: isDiverseEntry(entry) ? "" : context,
+    actions: addAttribute ? `<button type="button" class="btn btn-outline-secondary btn-sm" ${addAttribute}>
+      <i class="fa-regular fa-comment" aria-hidden="true"></i> ${escapeHtml(t("action.addEntryComment"))}
+    </button>` : "",
+  });
+}
+
+function openSelfCalendarEntry(trigger, toggle = true) {
+  const entry = selfViewState.entries.find(row => getCalendarEntryKey(row) === trigger.dataset.entryKey);
+  if (!entry) return;
+  calendarEntryInspector.open(trigger, {
+    view: "selfView",
+    entry,
+    render: renderSelfEntryInspector,
+    onAction: event => {
+      const button = event.target.closest("[data-self-comment-entry]");
+      if (button) window.openSelfEntryCommentEditor(button);
+    },
+    toggle,
+  });
+}
+
 function renderSelfEntries(entries, focusEntry = null) {
   const container = document.getElementById("selfEntriesContainer");
   const allEntries = Array.isArray(entries) ? sortEntriesByDateTime(entries, true) : [];
@@ -832,29 +860,15 @@ function renderSelfEntries(entries, focusEntry = null) {
     const isCurrentMonth = day.isCurrentMonth;
     const totalDaySeconds = day.totalSeconds;
 
-    const entryMarkup = dayEntries.map(entry => {
-      const statusTone = getStatusTone(entry);
-      const exactTimeLabel = getEntryExactTimeLabel(entry);
-      const projectRecord = getSelfProjectByCode(entry.projectCode) || entry.projectCode;
-      const projectIdentity = !isDiverseEntry(entry) && entry.projectCode
-        ? renderProjectIdentityPill(projectRecord, entry.projectCode)
-        : "";
-
-      return `
-        <div class="calendar-entry"${entry === focusEntry ? ' data-self-follow-up-target tabindex="-1"' : ""}>
-          ${renderCalendarEntryHeader(entry, getEntryRoundedTimeRangeMarkup(entry), statusTone, getEntryStatusLabel(entry))}
-          <div class="calendar-entry-meta project-entry-context">${projectIdentity}${projectIdentity ? `<span>${escapeHtml([entry.overtimeCode, entry.paymentOption ? formatPaymentOptionValue(entry.paymentOption) : "", entry.reasonCode].filter(Boolean).join(" | "))}</span>` : escapeHtml(getEntryContextLabel(entry))}</div>
-          ${exactTimeLabel ? `<div class="calendar-entry-meta">${escapeHtml(exactTimeLabel)}</div>` : ""}
-          ${renderEntryNotesPreview(entry, { allowEmployeeAddition: true })}
-        </div>
-      `;
-    }).join("");
+    const entryMarkup = dayEntries.map(entry => renderCalendarEntrySummary(entry, getSelfProjectByCode(entry.projectCode), {
+      followUp: entry === focusEntry,
+    })).join("");
 
     dayCells.push(`
       <div class="calendar-day${isCurrentMonth ? "" : " is-muted"}${dayEntries.length > 0 ? " has-entries" : ""}">
         <div class="calendar-day-header">
           <span class="calendar-day-number">${day.dayNumber}</span>
-          ${dayEntries.length > 0 ? `<span class="calendar-day-total">${escapeHtml(secondsToDurationLabel(totalDaySeconds))}</span>` : ""}
+          ${dayEntries.length > 0 ? `<span class="calendar-day-total duration-value">${escapeHtml(secondsToDurationLabel(totalDaySeconds))}</span>` : ""}
         </div>
         <div class="calendar-day-body">${entryMarkup}</div>
       </div>
@@ -909,6 +923,7 @@ function renderSelfEntries(entries, focusEntry = null) {
       </div>
     `}
   `;
+  calendarEntryInspector.refresh("selfView", undefined, container, monthEntries);
 }
 
 function renderSelfState(entries) {
@@ -975,6 +990,7 @@ function renderSelfLoadError() {
 }
 
 window.resetSelfPunchUi = function () {
+  calendarEntryInspector.close("selfView");
   selfViewState.sessionVersion++;
   selfEntryCommentDraft = null;
   bootstrap.Modal.getInstance(document.getElementById("selfEntryCommentModal"))?.hide();
@@ -1225,8 +1241,9 @@ document.getElementById("selfFollowUp").addEventListener("click", event => {
   selfViewState.currentMonthKey = toCalendarMonthKey(entry.date);
   renderSelfEntries(selfViewState.entries, entry);
   const target = document.querySelector("#selfEntriesContainer [data-self-follow-up-target]");
-  target?.focus({ preventScroll: true });
-  target?.scrollIntoView({ block: "center" });
+  if (!target) return;
+  target.scrollIntoView({ block: "center", behavior: "instant" });
+  openSelfCalendarEntry(target, false);
 });
 
 document.getElementById("selfCompressedScheduleToggle").addEventListener("change", event => {
@@ -1314,6 +1331,8 @@ document.getElementById("selfStatsResetFiltersBtn").addEventListener("click", ()
 });
 
 document.getElementById("selfEntriesContainer").addEventListener("click", event => {
+  const entryTrigger = event.target.closest(".calendar-entry-trigger");
+  if (entryTrigger) { openSelfCalendarEntry(entryTrigger); return; }
   if (handleGc179ExportReceiptClick(event)) return;
   const gc179Button = event.target.closest(".self-gc179-fdf-button");
   if (gc179Button) {

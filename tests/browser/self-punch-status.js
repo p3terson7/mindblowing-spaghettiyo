@@ -71,6 +71,7 @@ const server = http.createServer(async (req, res) => {
       localStorage.setItem("saphirAppSession", JSON.stringify({ token: "preview", user }));
       localStorage.setItem("activeView", "selfView");
       localStorage.setItem("saphirAppLanguage", "fr");
+      localStorage.setItem("saphirAppTheme", "dark");
     }, { origin, user });
     const primary = page.locator("#selfPrimaryPunchButton");
     const hint = page.locator("#selfPunchRequirement");
@@ -89,6 +90,24 @@ const server = http.createServer(async (req, res) => {
     assert.equal(reads, 1);
     assert.deepEqual(requests.filter(url => url.startsWith("/self/")), ["/self/bootstrap"]);
     assert(!requests.some(url => url.startsWith("/history") || url.includes("Chart.js")));
+    const projectSelect = page.locator("#selfProjectCodeSelect");
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate(value => applyAppTheme(value), theme);
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(175);
+      const initialColor = await projectSelect.evaluate(node => getComputedStyle(node).backgroundColor);
+      await projectSelect.hover();
+      await page.waitForFunction(color => getComputedStyle(document.getElementById("selfProjectCodeSelect")).backgroundColor !== color, initialColor);
+      await projectSelect.focus();
+      const focusedStyle = await projectSelect.evaluate(node => {
+        const style = getComputedStyle(node);
+        return { shadow: style.boxShadow, outline: style.outlineStyle, image: style.backgroundImage };
+      });
+      assert.equal(focusedStyle.shadow, "none", "Focused dropdowns must lose the Bootstrap glow.");
+      assert.equal(focusedStyle.outline, "none", "Focused dropdowns must not get a second outline.");
+      assert.notEqual(focusedStyle.image, "none", `Focused dropdowns must keep their chevron in ${theme} mode.`);
+      await projectSelect.blur();
+    }
     const schedule = page.getByRole("switch", { name: "Horaire", exact: true });
     const switchIcon = page.locator(".self-work-schedule-thumb .self-work-schedule-calendar");
     const scheduleChanges = [];
@@ -226,10 +245,13 @@ const server = http.createServer(async (req, res) => {
     const beforeJump = reads;
     await reason.getByRole("button", { name: "Voir l’entrée" }).click();
     assert.equal(await page.locator(".employee-month-chip.is-active").getAttribute("data-self-month-key"), "2026-10");
-    assert(await page.locator("[data-self-follow-up-target]").evaluate(node => node === document.activeElement));
+    const inspector = page.locator("#calendarEntryInspector");
+    await inspector.getByText("<img src=x> Note du rejet", { exact: true }).waitFor();
+    assert.equal(await page.locator("[data-self-follow-up-target]").getAttribute("aria-expanded"), "true");
     assert.equal(reads, beforeJump, "Opening an older rejected entry must not fetch again.");
     entries = [open, forgotten];
     await page.evaluate(() => refreshSelfView());
+    await inspector.waitFor({ state: "hidden" });
     assert(await reason.isHidden(), "A resolved or removed rejection must no longer be shown.");
     const month = await page.evaluate(() => toCalendarMonthKey(new Date()));
     entries = [
@@ -243,11 +265,30 @@ const server = http.createServer(async (req, res) => {
     await waitForText("selfPendingApprovals", "1");
     assert.match(await page.locator("#selfTotalOvertime").textContent(), /02h\s*00/);
     assert.equal(await page.locator(".calendar-entry-main [title='Horaire régulier']").count(), 0);
-    assert.equal(await page.locator(".calendar-entry .work-schedule-icon[title='Temps comprimé']").count(), 4);
-    const noteTrigger = page.locator('[data-self-comment-entry*="with-original-comment"]');
-    const commentPop = page.locator(".entry-notes-popover");
-    await noteTrigger.click();
-    await commentPop.getByRole("button", { name: "Ajouter un complément" }).click();
+    const compressedInMonth = 3 + Number(open.date.startsWith(month + "-"));
+    assert.equal(await page.locator(".calendar-entry .work-schedule-icon[title='Temps comprimé']").count(), compressedInMonth);
+    const entryCard = page.locator('.calendar-entry-trigger[data-entryid="with-original-comment"]');
+    const cardColors = () => entryCard.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.backgroundColor, style.borderColor];
+    });
+    await entryCard.scrollIntoViewIfNeeded();
+    await page.mouse.move(1, 1);
+    const idleColors = await cardColors();
+    await entryCard.hover();
+    await page.waitForFunction(colors => {
+      const style = getComputedStyle(document.querySelector('[data-entryid="with-original-comment"]'));
+      return style.backgroundColor !== colors[0] && style.borderColor !== colors[1];
+    }, idleColors);
+    const readsBeforeOpening = reads;
+    await entryCard.press("Enter");
+    await inspector.waitFor();
+    assert.equal(await entryCard.getAttribute("aria-expanded"), "true");
+    assert.equal(reads, readsBeforeOpening, "Opening a self calendar entry must not fetch.");
+    const closeBounds = await inspector.locator("[data-close-calendar-entry]").boundingBox();
+    assert.equal(closeBounds.width, 34);
+    assert.equal(closeBounds.height, 34);
+    await inspector.getByRole("button", { name: "Ajouter un complément" }).click();
     const supplementEditor = page.locator("#selfEntryCommentModal");
     await supplementEditor.waitFor();
     assert.match(await supplementEditor.locator("#selfEntryCommentHistory").textContent(), /Texte d’origine/);
@@ -270,9 +311,12 @@ const server = http.createServer(async (req, res) => {
     await supplementEditor.waitFor({ state: "hidden" });
     assert.deepEqual(sentSupplements[1], sentSupplements[0], "Retry must reuse the same submission ID.");
     assert.equal(reads, readsBeforeSupplement, "Adding a comment should not reload the whole view.");
-    await noteTrigger.click();
-    assert.match(await commentPop.textContent(), /Texte d’origine.*2026.*Suivi ajouté/s);
+    assert.match(await inspector.textContent(), /Texte d’origine.*2026.*Suivi ajouté/s);
+    assert.equal(await entryCard.getAttribute("aria-expanded"), "true", "The same card should remain open after adding a note.");
+    await page.waitForFunction(() => !document.body.classList.contains("modal-open"));
     await page.keyboard.press("Escape");
+    await inspector.waitFor({ state: "hidden" });
+    assert(await entryCard.evaluate(node => node === document.activeElement));
     failBootstrap = true;
     await page.reload();
     const loadError = page.locator("#selfLoadError");

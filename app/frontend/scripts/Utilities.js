@@ -336,9 +336,16 @@ function decodeEntryNoteData(value) {
   }
 }
 
+function renderSelfEntryCommentAttribute(entry) {
+  if (isEntryOpen(entry) || !(entry.entryId || (entry.date && entry.punchIn))) return "";
+  const key = { entryId: entry.entryId || "", date: entry.date, punchIn: entry.punchIn };
+  return `data-self-comment-entry="${escapeHtml(encodeEntryNoteData(JSON.stringify(key)))}"`;
+}
+
 function renderEntryNotesPreview(entry, options = {}) {
   const notes = getEntryNotes(entry);
-  const canAdd = options.allowEmployeeAddition && !isEntryOpen(entry) && (entry.entryId || (entry.date && entry.punchIn));
+  const addAttribute = options.allowEmployeeAddition ? renderSelfEntryCommentAttribute(entry) : "";
+  const canAdd = Boolean(addAttribute);
   if (notes.count === 0 && !canAdd) {
     return options.showEmpty === true
       ? `<span class="entry-notes-empty" aria-label="${escapeHtml(t("shared.noEntryNotes"))}">-</span>`
@@ -353,7 +360,7 @@ function renderEntryNotesPreview(entry, options = {}) {
       data-entry-employee-comment="${escapeHtml(encodeEntryNoteData(notes.employeeComment))}"
       data-entry-supervisor-note="${escapeHtml(encodeEntryNoteData(notes.supervisorNote))}"
       ${renderEntryNoteMetadataAttributes(entry)}
-      ${canAdd ? `data-self-comment-entry="${escapeHtml(encodeEntryNoteData(JSON.stringify({ entryId: entry.entryId || "", date: entry.date, punchIn: entry.punchIn })))}"` : ""}
+      ${addAttribute}
       aria-expanded="false"
       aria-label="${escapeHtml(t("action.viewEntryNotes"))}"
       title="${escapeHtml(t("action.viewEntryNotes"))}"
@@ -1820,6 +1827,202 @@ function renderCalendarEntryHeader(entry, timeMarkup, statusTone, statusLabel) {
       <span class="calendar-entry-badges"><span class="status-badge ${escapeHtml(statusTone)}">${escapeHtml(statusLabel)}</span>${compressed ? "" : indicator}</span>
     </div>`;
 }
+
+function getCalendarEntryKey(entry) {
+  return entry.entryId ? `id:${entry.entryId}` : JSON.stringify([entry.date, entry.punchIn, entry.punchOut]);
+}
+
+function renderCalendarEntrySummary(entry, project, { employeeCode, followUp = false } = {}) {
+  const projectLabel = project?.projectName || entry.projectCode;
+  const compressed = getEntryWorkSchedule(entry) === "compressed";
+  return `
+    <button type="button" class="calendar-entry calendar-entry-trigger"
+      data-entryid="${escapeHtml(entry.entryId || "")}" data-entry-key="${escapeHtml(getCalendarEntryKey(entry))}"
+      ${employeeCode ? `data-employee-code="${escapeHtml(employeeCode)}"` : ""}${followUp ? " data-self-follow-up-target" : ""}
+      data-entry-status="${escapeHtml(String(entry.status || "pending").toLowerCase())}"
+      aria-haspopup="dialog" aria-expanded="false">
+      <span class="calendar-entry-main${compressed ? " has-compressed-schedule" : ""}">
+        <span class="calendar-entry-time time-value">${getEntryRoundedTimeRangeMarkup(entry)}</span>
+        ${compressed ? renderEntryWorkScheduleBadge(entry) : ""}
+      </span>
+      <span class="calendar-entry-project" title="${escapeHtml(project ? formatProjectCodeAndName(project) : projectLabel || "")}">
+        ${!isDiverseEntry(entry) && projectLabel ? renderProjectColorDot(project || entry.projectCode) : ""}
+        <span>${escapeHtml(projectLabel || getEntryContextLabel(entry))}</span>
+      </span>
+      <span class="calendar-entry-status">
+        <span class="status-badge ${escapeHtml(getStatusTone(entry))}">${escapeHtml(getEntryStatusLabel(entry))}</span>
+        ${compressed ? "" : renderEntryWorkScheduleBadge(entry)}
+      </span>
+    </button>`;
+}
+
+function renderCalendarEntryDetails(entry, { project, context = "", statusExtras = "", actions = "" } = {}) {
+  const notes = getEntryNotes(entry);
+  const exactTime = getEntryExactTimeLabel(entry);
+  return `
+    <header class="calendar-entry-inspector-header">
+      <div class="calendar-entry-inspector-heading">
+        <span class="panel-note">${escapeHtml(formatDateLabel(entry.date))}</span>
+        <h3 id="calendarEntryInspectorTitle" class="time-value" aria-label="${escapeHtml(t("employees.calendarEntryDetails") + " · " + getEntryRoundedTimeRange(entry))}">${getEntryRoundedTimeRangeMarkup(entry)}</h3>
+        <span class="calendar-entry-inspector-project">${escapeHtml((project && formatProjectCodeAndName(project)) || entry.projectCode || getEntryContextLabel(entry))}</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary calendar-entry-icon-button" data-close-calendar-entry aria-label="${escapeHtml(t("shared.close"))}">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div class="calendar-entry-inspector-body">
+      <div class="calendar-entry-inspector-status">
+        <span class="status-badge ${escapeHtml(getStatusTone(entry))}">${escapeHtml(getEntryStatusLabel(entry))}</span>
+        ${renderEntryWorkScheduleBadge(entry)}
+        <span class="panel-note duration-value">${escapeHtml(secondsToDurationLabel(getEntryDurationSeconds(entry)))}</span>
+        ${statusExtras}
+      </div>
+      ${exactTime ? `<div class="panel-note">${escapeHtml(exactTime)}</div>` : ""}
+      ${context ? `<div class="panel-note">${escapeHtml(context)}</div>` : ""}
+      ${renderEntryWorkComment(entry)}
+      ${notes.supervisorNote ? `<div class="calendar-entry-inspector-note"><div class="entry-work-comment-label">${escapeHtml(getEntrySupervisorNoteLabel(entry))}</div><div class="entry-work-comment-text">${escapeHtml(notes.supervisorNote)}</div></div>` : ""}
+    </div>
+    ${actions ? `<footer class="calendar-entry-inspector-footer">${actions}</footer>` : ""}`;
+}
+
+const CALENDAR_ENTRY_MARGIN = 12;
+
+function getCalendarEntryInspectorPosition(anchor, panel, width, height) {
+  const margin = CALENDAR_ENTRY_MARGIN, gap = 8;
+  if (width < 640) return { placement: "sheet" };
+  const clampX = value => Math.max(margin, Math.min(value, width - panel.width - margin));
+  const right = Math.floor(width - anchor.right - gap - margin);
+  const left = Math.floor(anchor.left - gap - margin);
+  const onRight = right >= panel.width || right >= left;
+  const sideWidth = Math.min(panel.width, onRight ? right : left);
+  if (sideWidth >= Math.min(panel.width, 248)) {
+    return { placement: onRight ? "right" : "left", left: onRight ? anchor.right + gap : anchor.left - sideWidth - gap, sideWidth };
+  }
+  if (anchor.top >= panel.height + gap + margin) return { placement: "above", left: clampX(anchor.left), top: anchor.top - panel.height - gap };
+  if (height - anchor.bottom >= panel.height + gap + margin) return { placement: "below", left: clampX(anchor.left), top: anchor.bottom + gap };
+  return { placement: "sheet" };
+}
+
+const calendarEntryInspector = (() => {
+  const selector = ".calendar-entry-trigger";
+  let active = null;
+  let frame = 0;
+
+  function get(view) { return active?.view === view ? active : null; }
+
+  function close(view, { restoreFocus = false } = {}) {
+    if (!active || (view && active.view !== view)) return;
+    const { trigger, panel } = active;
+    active = null;
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("aria-controls");
+    panel.remove();
+    if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+  }
+
+  function position() {
+    if (!active) return;
+    const { trigger, panel } = active;
+    const anchor = trigger.getBoundingClientRect();
+    if (!trigger.isConnected || !anchor.width || anchor.bottom <= 0 || anchor.top >= window.innerHeight) {
+      close();
+      return;
+    }
+
+    panel.style.left = panel.style.top = panel.style.maxWidth = "";
+    delete panel.dataset.placement;
+    const next = getCalendarEntryInspectorPosition(anchor, panel.getBoundingClientRect(), document.documentElement.clientWidth, window.innerHeight);
+    panel.dataset.placement = next.placement;
+    let top = next.top;
+    if (next.sideWidth != null) {
+      panel.style.maxWidth = `${next.sideWidth}px`;
+      top = Math.max(CALENDAR_ENTRY_MARGIN, Math.min(anchor.top, window.innerHeight - panel.offsetHeight - CALENDAR_ENTRY_MARGIN));
+    }
+    if (next.left != null) panel.style.left = `${Math.round(next.left)}px`;
+    if (top != null) panel.style.top = `${Math.round(top)}px`;
+  }
+
+  function schedulePosition() {
+    if (!active || frame) return;
+    frame = window.requestAnimationFrame(() => { frame = 0; position(); });
+  }
+
+  function markExpanded(trigger, panel) {
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-controls", panel.id);
+  }
+
+  function focusClose(panel) {
+    panel.querySelector("[data-close-calendar-entry]")?.focus({ preventScroll: true });
+  }
+
+  function open(trigger, { view, context, entry, render, onAction, toggle = true }) {
+    if (active?.trigger === trigger) {
+      if (toggle) close(view, { restoreFocus: true });
+      return;
+    }
+    close();
+    closeEntryNotesPopover();
+    const panel = document.createElement("aside");
+    panel.id = "calendarEntryInspector";
+    panel.className = "calendar-entry-inspector";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-labelledby", "calendarEntryInspectorTitle");
+    panel.innerHTML = render(entry);
+    panel.addEventListener("click", event => {
+      if (event.target.closest("[data-close-calendar-entry]")) close(view, { restoreFocus: true });
+      else onAction?.(event);
+    });
+    active = { view, context, trigger, panel, render };
+    markExpanded(trigger, panel);
+    document.body.appendChild(panel);
+    position();
+    if (active?.panel === panel) focusClose(panel);
+  }
+
+  function refresh(view, context, container, entries) {
+    const current = get(view);
+    if (!current) return;
+    const key = current.trigger.dataset.entryKey;
+    const trigger = current.context === context && Array.from(container.querySelectorAll(selector))
+      .find(node => node.dataset.entryKey === key);
+    const entry = trigger && entries.find(row => getCalendarEntryKey(row) === key);
+    if (!entry) { close(view); return; }
+    const { panel } = current;
+    const focusInside = panel.contains(document.activeElement) || document.activeElement === document.body;
+    current.trigger = trigger;
+    markExpanded(trigger, panel);
+    panel.innerHTML = current.render(entry);
+    position();
+    if (active?.panel === panel && focusInside && !document.body.classList.contains("modal-open")) focusClose(panel);
+  }
+
+  function initialize() {
+    document.addEventListener("pointerdown", event => {
+      if (!active || document.body.classList.contains("modal-open")) return;
+      if (!active.panel.contains(event.target) && !event.target.closest(selector)) close();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !active || document.body.classList.contains("modal-open")) return;
+      event.preventDefault();
+      const menu = active.panel.querySelector(".calendar-entry-inspector-more[open]");
+      if (menu) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus({ preventScroll: true });
+      } else close(active.view, { restoreFocus: true });
+    });
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
+  }
+
+  return { get, open, close, refresh, initialize };
+})();
+
+window.closeCalendarEntryInspectorOnViewChange = function (view) {
+  if (!calendarEntryInspector.get(view)) calendarEntryInspector.close();
+};
 
 function isDiverseEntry(entry) {
   return getEntryType(entry) === "diverse";

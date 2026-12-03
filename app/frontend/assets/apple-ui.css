@@ -1571,7 +1571,12 @@ body.bug-report-image-viewer-open {
   background-color: var(--surface);
   border-color: var(--separator-strong);
   border-radius: var(--radius-control);
-  box-shadow: 0 1px 2px rgba(29, 29, 31, 0.025) !important;
+}
+
+.form-control,
+.form-select,
+.form-check-input {
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .form-control-sm,
@@ -1584,12 +1589,11 @@ body.bug-report-image-viewer-open {
   color: var(--label-tertiary);
 }
 
-.form-control:focus,
-.form-select:focus {
-  color: var(--label-primary);
-  background-color: var(--surface);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+.form-select:where(:not([multiple], [size]:not([size="1"]))) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%2366666d' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: calc(100% - .75rem) center;
+  background-repeat: no-repeat;
+  background-size: 14px 12px;
 }
 
 .form-label,
@@ -2057,11 +2061,6 @@ body.bug-report-image-viewer-open {
   display: grid;
   gap: 6px;
   min-width: 0;
-}
-
-.calendar-entry[data-self-follow-up-target]:focus {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
 }
 
 .gc179-receipt {
@@ -2737,7 +2736,7 @@ body.bug-report-image-viewer-open {
   inset-inline-end: 0.25rem;
 }
 
-.people-calendar-entry-trigger {
+.calendar-entry-trigger {
   width: 100%;
   align-content: start;
   padding: 6px;
@@ -2747,46 +2746,59 @@ body.bug-report-image-viewer-open {
   cursor: pointer;
 }
 
-.people-calendar-entry-trigger:hover {
-  border-color: var(--separator-strong);
-  background: var(--surface-tertiary);
+@media (hover: hover) {
+  .calendar-entry.calendar-entry-trigger:hover {
+    border-color: color-mix(in srgb, var(--accent) 62%, var(--separator));
+    background: var(--surface);
+  }
 }
 
-.people-calendar-entry-trigger:focus-visible {
+.calendar-entry-trigger:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.people-calendar-entry-trigger[aria-expanded="true"] {
+.calendar-entry.calendar-entry-trigger:active,
+.calendar-entry.calendar-entry-trigger[aria-expanded="true"] {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 
-.people-calendar-entry-trigger .calendar-entry-time { color: var(--label-primary); }
-.people-calendar-entry-trigger .calendar-entry-main.has-compressed-schedule { min-height: 1.15rem; }
-.people-calendar-project,
-.people-calendar-entry-status {
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-entry-trigger:active { transform: scale(.985); }
+}
+
+.calendar-entry-trigger .calendar-entry-time {
+  color: color-mix(in srgb, var(--label-primary) 55%, var(--label-secondary));
+  letter-spacing: -0.02em;
+}
+
+.calendar-entry-trigger .time-range-arrow { margin-inline: 0.27em; }
+
+.calendar-entry-trigger .calendar-entry-main.has-compressed-schedule { min-height: 1.15rem; }
+.calendar-entry-project,
+.calendar-entry-status {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 5px;
 }
 
-.people-calendar-project {
+.calendar-entry-project {
   color: var(--label-secondary);
   font-size: .72rem;
 }
 
-.people-calendar-project > span:last-child {
+.calendar-entry-project > span:last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.people-calendar-project > .project-color-dot { flex: none; width: 7px; height: 7px; box-shadow: none; }
-.people-calendar-entry-status { flex-wrap: wrap; }
-.people-calendar-entry-status .status-badge {
+.calendar-entry-project > .project-color-dot { flex: none; width: 7px; height: 7px; box-shadow: none; }
+.calendar-entry-status { flex-wrap: wrap; }
+.calendar-entry-status .status-badge {
   display: inline-flex;
   gap: 4px;
   align-items: center;
@@ -2797,7 +2809,7 @@ body.bug-report-image-viewer-open {
   font-size: .68rem;
 }
 
-.people-calendar-entry-status .status-badge::before {
+.calendar-entry-status .status-badge::before {
   content: "";
   flex: none;
   width: 4px;
@@ -2806,8 +2818,10 @@ body.bug-report-image-viewer-open {
   background: currentColor;
 }
 
-.people-entry-inspector {
+.calendar-entry-inspector {
+  --inspector-icon-size: 34px;
   position: fixed;
+  inset: 0 auto auto 0;
   z-index: 1040;
   display: flex;
   flex-direction: column;
@@ -2820,16 +2834,16 @@ body.bug-report-image-viewer-open {
   box-shadow: var(--shadow-raised);
 }
 
-.people-entry-inspector[hidden] { display: none; }
-.people-entry-inspector[data-placement="sheet"] {
+.calendar-entry-inspector[hidden] { display: none; }
+.calendar-entry-inspector[data-placement="sheet"] {
   inset: auto 12px 12px;
   margin-inline: auto;
   width: min(100% - 24px, 28rem);
   max-height: min(57dvh, 28rem);
 }
 
-.people-entry-inspector-header,
-.people-entry-inspector-footer {
+.calendar-entry-inspector-header,
+.calendar-entry-inspector-footer {
   display: flex;
   align-items: flex-start;
   flex: none;
@@ -2837,12 +2851,24 @@ body.bug-report-image-viewer-open {
   padding: 10px 12px;
 }
 
-.people-entry-inspector-header { justify-content: space-between; }
-.people-entry-inspector-heading { display: grid; min-width: 0; gap: 1px; }
-.people-entry-inspector-heading h3 { font-size: .97rem; margin: 0; }
-.people-entry-inspector-project { color: var(--label-secondary); font-size: .8rem; overflow-wrap: anywhere; }
-.people-entry-inspector-close { flex: none; }
-.people-entry-inspector-body {
+.calendar-entry-inspector-header { justify-content: space-between; }
+.calendar-entry-inspector-heading { display: grid; min-width: 0; gap: 1px; }
+.calendar-entry-inspector-heading h3 { font-size: .97rem; margin: 0; }
+.calendar-entry-inspector-project { color: var(--label-secondary); font-size: .8rem; overflow-wrap: anywhere; }
+.calendar-entry-inspector .calendar-entry-icon-button {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--inspector-icon-size);
+  block-size: var(--inspector-icon-size);
+  min-block-size: var(--inspector-icon-size);
+  padding: 0;
+  line-height: 1;
+}
+.calendar-entry-icon-button > i { display: block; line-height: 1; }
+.calendar-entry-icon-button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.calendar-entry-inspector-body {
   display: grid;
   gap: 6px;
   min-height: 0;
@@ -2852,8 +2878,8 @@ body.bug-report-image-viewer-open {
   overflow-wrap: anywhere;
 }
 
-.people-entry-inspector-body .entry-work-comment,
-.people-entry-inspector-note {
+.calendar-entry-inspector-body .entry-work-comment,
+.calendar-entry-inspector-note {
   margin: 3px 0 0;
   padding: 7px 0 0;
   border: 0;
@@ -2862,18 +2888,19 @@ body.bug-report-image-viewer-open {
   background: transparent;
 }
 
-.people-entry-inspector-status { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
-.people-entry-inspector-footer {
+.calendar-entry-inspector-status { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.calendar-entry-inspector-footer {
   justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
   border-top: 1px solid var(--separator);
 }
 
-.people-entry-inspector-more { position: relative; }
-.people-entry-inspector-more > summary { list-style: none; }
-.people-entry-inspector-more > summary::-webkit-details-marker { display: none; }
-.people-entry-inspector-menu {
+.calendar-entry-inspector-more { position: relative; }
+.calendar-entry-inspector-more > summary { list-style: none; }
+.calendar-entry-inspector-more > summary::marker { content: ""; }
+.calendar-entry-inspector-more > summary::-webkit-details-marker { display: none; }
+.calendar-entry-inspector-menu {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 0;
@@ -2888,11 +2915,11 @@ body.bug-report-image-viewer-open {
   background: var(--surface);
 }
 
-.people-entry-inspector-menu .calendar-action-pair {
+.calendar-entry-inspector-menu .calendar-action-pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.people-entry-inspector-menu .btn {
+.calendar-entry-inspector-menu .btn {
   inline-size: 100%;
   min-inline-size: 0;
   justify-content: flex-start;
@@ -2902,7 +2929,7 @@ body.bug-report-image-viewer-open {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.people-entry-inspector-menu .btn i { flex: none; }
+.calendar-entry-inspector-menu .btn i { flex: none; }
 
 .work-schedule-badge.unconfirmed {
   border-color: color-mix(in srgb, var(--warning) 38%, var(--separator));
@@ -4888,10 +4915,7 @@ body.bug-report-image-viewer-open {
 :root[data-theme="dark"] .session-chip,
 :root[data-theme="dark"] .count-chip,
 :root[data-theme="dark"] .status-card,
-:root[data-theme="dark"] .form-control,
-:root[data-theme="dark"] .form-select,
 :root[data-theme="dark"] .input-group-text,
-:root[data-theme="dark"] .form-check-input,
 :root[data-theme="dark"] .gc179-file-picker-control,
 :root[data-theme="dark"] .checkbox-chip,
 :root[data-theme="dark"] .chip-button,
@@ -4914,11 +4938,56 @@ body.bug-report-image-viewer-open {
   border-color: var(--separator);
 }
 
-:root[data-theme="dark"] .form-control:focus,
-:root[data-theme="dark"] .form-select:focus {
+:root[data-theme="dark"] .form-control,
+:root[data-theme="dark"] .form-select,
+:root[data-theme="dark"] .form-check-input:where(:not(:checked)) {
   color: var(--label-primary);
-  background: var(--surface);
+  background-color: var(--surface);
+  border-color: var(--separator);
+}
+
+:root[data-theme="dark"] .form-select:where(:not([multiple], [size]:not([size="1"]))) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23b3b3bc' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m3 6 5 5 5-5'/%3E%3C/svg%3E");
+}
+
+@media (hover: hover) {
+  :is(.form-control, .form-select):hover:not(:disabled, [readonly], .is-invalid, .is-valid) {
+    background-color: color-mix(in srgb, var(--surface) 45%, var(--canvas));
+    border-color: color-mix(in srgb, var(--accent) 65%, var(--separator));
+  }
+  .form-check-input:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+}
+
+:is(.form-control, .form-select):focus:not(.is-invalid, .is-valid),
+:is(.form-control, .form-select):active:not(:disabled, [readonly], .is-invalid, .is-valid) {
+  color: var(--label-primary);
+  background-color: var(--canvas);
   border-color: var(--accent);
+}
+
+.form-check-input:focus:not(.is-invalid, .is-valid) {
+  border-color: var(--accent);
+}
+
+:is(.form-control, .form-select, .form-check-input):focus {
+  outline: none;
+  box-shadow: none !important;
+}
+
+.form-check-input:focus-visible {
+  outline: 1px solid var(--accent-strong);
+  outline-offset: -1px;
+}
+
+@media (forced-colors: active) {
+  :is(.form-control, .form-select):focus:not(.is-invalid, .is-valid) {
+    border-color: Highlight;
+  }
+  :is(.form-check-input, .calendar-entry-trigger, .calendar-entry-icon-button):focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 :root[data-theme="dark"] .form-control::placeholder {
@@ -4944,7 +5013,7 @@ body.bug-report-image-viewer-open {
 }
 
 :root[data-theme="dark"] .dashboard-note-trigger,
-:root[data-theme="dark"] .calendar-entry,
+:root[data-theme="dark"] .calendar-entry:where(:not(.calendar-entry-trigger)),
 :root[data-theme="dark"] .calendar-entry-note,
 :root[data-theme="dark"] .project-scope-pill,
 :root[data-theme="dark"] .assignment-checklist,
@@ -5367,6 +5436,7 @@ body.bug-report-image-viewer-open {
 }
 
 @media (pointer: coarse) {
+  .calendar-entry-inspector { --inspector-icon-size: 44px; }
   .btn,
   .form-control,
   .form-select,

@@ -40,7 +40,7 @@ function element() {
   const state = { selectedEmployeeCode: '', selectedProjectCode: '', statisticsRequested: false, loadSequence: 0 };
   const scopeNode = { value: 'active' };
   const people = { employeesViewState: state, apiUrl: '/', console, setLoadingState() {}, setEmployeeAnalyticsLoadingState() {},
-    peopleEntryInspector: null, closePeopleEntryInspector() {},
+    getPeopleEntryInspector: () => null, closePeopleEntryInspector() {},
     document: { getElementById: id => id === 'employeesScopeSelect' ? scopeNode : element() },
     fetch: async url => { employeeRequests.push(url); return { employees: [{ code: '1', statsLoaded: false }], projects: [] }; },
     parseResponse: x => x, populateEmployeesProjectFilter() {}, filterEmployeesByScope: x => x, applyEmployeeSearchFilter() {}, showToast() {}, t: x => x,

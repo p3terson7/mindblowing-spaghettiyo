@@ -147,7 +147,7 @@ const ROLE_VIEW_MAP = {
 const MANAGER_VIEW_IDS = ["dashboardView", "employeesView", "adminView", "projectsView"];
 const MANAGER_SCRIPT_SOURCE = {
   chart: "assets/vendor/chart.umd.min.js?v=20260603-empty-timeline",
-  employees: "scripts/Views/EmployeesView.js?v=20261008-loading-performance-v1-views-20261015-v1-no-dashboard-history-v1-it-v1-punch-ux-v1-gc179-receipt-v1-schedule-icons-v1-entry-notes-layout-v1-calendar-actions-v1-entry-inspector-v2",
+  employees: "scripts/Views/EmployeesView.js?v=20261008-loading-performance-v1-views-20261015-v1-no-dashboard-history-v1-it-v1-punch-ux-v1-gc179-receipt-v1-schedule-icons-v1-entry-notes-layout-v1-calendar-actions-v1-entry-inspector-v2-calendar-interaction-v1",
   dashboard: "scripts/Views/DashboardView.js?v=20261008-loading-performance-v1-views-20261015-v1-no-history-v1-it-v1-punch-ux-v1-review-ux-v1-entry-notes-layout-v1",
   approvals: "scripts/Views/ApprovalsView.js?v=20261008-loading-performance-v1-views-20261015-v1-money-v1-review-cards-v1-review-pages-v1-no-dashboard-history-v1-it-v1-punch-ux-v1-review-ux-v1-workflow-recovery-v1-card-meta-v1-entry-notes-layout-v1",
   history: "scripts/Views/HistoryView.js?v=20261008-loading-performance-v1-views-20261015-v1-project-audit-v1-review-ux-v1",
@@ -2574,6 +2574,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.apiUrl = getStoredApiUrl();
   localStorage.setItem(APP_API_URL_KEY, window.apiUrl);
   initializeEntryNotesPopover();
+  calendarEntryInspector.initialize();
   updateConnectionDisplay();
   document.getElementById("loginForm").addEventListener("submit", submitLogin);
   document.getElementById("selfPasswordForm").addEventListener("submit", event => {

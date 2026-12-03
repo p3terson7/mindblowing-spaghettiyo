@@ -50,7 +50,8 @@ const server = http.createServer((req, res) => {
   const chromePath = process.env.SAPHIR_CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   const browser = await chromium.launch({ headless: true, ...(fs.existsSync(chromePath) ? { executablePath: chromePath } : {}) });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, hasTouch: true });
+    assert(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "Exercise the touch rules even at desktop width.");
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(({ origin, user }) => {
@@ -62,6 +63,17 @@ const server = http.createServer((req, res) => {
     }, { origin, user });
     await page.goto(origin);
     await page.waitForSelector("#employeesDirectoryContainer .monetary-summary");
+    const search = page.locator("#employeesSearchInput");
+    await page.locator("#addEmployeeButton").focus();
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(() => {
+      const searchInput = document.getElementById("employeesSearchInput");
+      return searchInput.matches(":focus-visible") && getComputedStyle(searchInput).borderColor === "rgb(98, 170, 255)";
+    });
+    assert(await search.evaluate(node => {
+      const style = getComputedStyle(node);
+      return style.outlineStyle === "none" && style.boxShadow === "none";
+    }), "The keyboard-focused search field must show only its blue border.");
     const card = page.locator('.employee-card[data-employee-code="000000001"]');
     const expected = await page.evaluate(() => formatCurrencyCents(123450));
     assert((await card.textContent()).includes(expected));
@@ -89,21 +101,54 @@ const server = http.createServer((req, res) => {
       }), "The calendar icon must leave a small inset and stay on the time row without overlapping.");
     };
     const compressedCard = calendar.locator('.calendar-entry[data-entryid="two"]');
-    const inspector = page.locator("#peopleEntryInspector");
-    const more = inspector.locator(".people-entry-inspector-more > summary");
+    const inspector = page.locator("#calendarEntryInspector");
+    const more = inspector.locator(".calendar-entry-inspector-more > summary");
+    const assertInspectorIconSizes = async () => {
+      const size = await page.evaluate(() => matchMedia("(pointer: coarse)").matches ? 44 : 34);
+      const dimensions = await inspector.locator(".calendar-entry-icon-button").evaluateAll(buttons => buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        const icon = button.querySelector("i").getBoundingClientRect();
+        return {
+          w: button.offsetWidth, h: button.offsetHeight,
+          x: rect.left + rect.width / 2 - icon.left - icon.width / 2,
+          y: rect.top + rect.height / 2 - icon.top - icon.height / 2,
+        };
+      }));
+      assert(dimensions.length === 2 && dimensions.every(({ w, h, x, y }) =>
+        w === size && h === size && Math.abs(x) < 1 && Math.abs(y) < 1),
+      `Close and more must be ${size}px squares with centered icons: ${JSON.stringify(dimensions)}`);
+    };
     const assertCardIsSummary = async () => {
       assert.equal(await compressedCard.locator("button, .entry-notes-preview").count(), 0);
-      assert(await compressedCard.evaluate(card =>
-        getComputedStyle(card.querySelector(".calendar-entry-time")).color !== getComputedStyle(card.querySelector(".people-calendar-project")).color),
-      "Time must have stronger contrast than the project.");
+      assert(await compressedCard.evaluate(card => {
+        const time = getComputedStyle(card.querySelector(".calendar-entry-time"));
+        const project = getComputedStyle(card.querySelector(".calendar-entry-project"));
+        const arrow = getComputedStyle(card.querySelector(".time-range-arrow"));
+        return time.color !== project.color && time.color !== getComputedStyle(card).color &&
+          parseFloat(time.letterSpacing) < 0 && parseFloat(arrow.marginInlineStart) < 5;
+      }), "Time must remain distinct from the project, with softer color and tighter spacing.");
     };
     await assertIconInTopRow();
     await assertCardIsSummary();
-    await compressedCard.evaluate(card => card.scrollIntoView({ block: "center", behavior: "instant" }));
+    await compressedCard.evaluate(async card => {
+      await document.fonts.ready;
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "center", behavior: "instant" });
+      // Let the directory's earlier smooth scroll and pending layout settle
+      // before testing the position after a keyboard activation.
+      let previous, stable = 0;
+      while (stable < 5) {
+        await new Promise(requestAnimationFrame);
+        const position = card.getBoundingClientRect().top;
+        stable = position === previous ? stable + 1 : 0;
+        previous = position;
+      }
+    });
     const initialScroll = await page.evaluate(() => window.scrollY);
     const countBeforeInspector = requests.length;
-    await compressedCard.press("Enter");
+    await page.keyboard.press("Enter");
     await inspector.waitFor();
+    await assertInspectorIconSizes();
     assert.equal(await page.evaluate(() => window.scrollY), initialScroll, "Opening a calendar entry must not jump below the calendar.");
     assert.equal(requests.slice(countBeforeInspector).filter(request => request.url !== "/sync/status").length, 0, "Entry details must use the entries already loaded.");
     assert.equal(await compressedCard.getAttribute("aria-expanded"), "true");
@@ -111,13 +156,13 @@ const server = http.createServer((req, res) => {
     const f = await inspector.boundingBox();
     assert(f.x >= a.x + a.width || f.x + f.width <= a.x || f.y >= a.y + a.height || f.y + f.height <= a.y,
       "At desktop width the detail panel must stay clear of the selected entry.");
-    assert(Math.abs(f.y - a.y) < 2, "The panel must align to the selected entry's top edge when it fits.");
-    const narrowerSide = await page.evaluate(() => getPeopleEntryInspectorPosition(
+    assert(Math.abs(f.y - a.y) < 2, `The panel must align to the selected entry's top edge when it fits: ${JSON.stringify({ a, f, placement: await inspector.getAttribute("data-placement") })}`);
+    const narrowerSide = await page.evaluate(() => getCalendarEntryInspectorPosition(
       { left: 360, right: 485, top: 210, bottom: 266 }, { width: 352, height: 220 }, 820, 900));
     assert.equal(narrowerSide.placement, "left", "A slightly narrower side panel must take precedence over a lower panel.");
     assert.equal(narrowerSide.sideWidth, 340);
     const assertMenuFits = async () => {
-      const menu = inspector.locator(".people-entry-inspector-menu");
+      const menu = inspector.locator(".calendar-entry-inspector-menu");
       assert(await menu.evaluate(node => {
         const bounds = node.getBoundingClientRect();
         return [...node.querySelectorAll("button")].every(button => {
@@ -129,6 +174,9 @@ const server = http.createServer((req, res) => {
     };
     await more.click();
     await assertMenuFits();
+    if (process.env.SAPHIR_TEST_ARTIFACT_DIR) {
+      await inspector.screenshot({ path: path.join(process.env.SAPHIR_TEST_ARTIFACT_DIR, "calendar-entry-dark.png") });
+    }
     const editCalendar = inspector.getByRole("button", { name: "Modifier", exact: true });
     const deleteCalendar = inspector.getByRole("button", { name: "Supprimer", exact: true });
     await editCalendar.click();
@@ -172,7 +220,7 @@ const server = http.createServer((req, res) => {
     await inspector.getByRole("button", { name: "Fermer" }).click();
     await calendar.locator('[data-entryid="three"]').click();
     await inspector.locator(".permission-badge").waitFor();
-    assert.equal(await inspector.locator(".people-entry-inspector-footer").count(), 0, "Read-only entries must not expose mutation actions.");
+    assert.equal(await inspector.locator(".calendar-entry-inspector-footer").count(), 0, "Read-only entries must not expose mutation actions.");
     await inspector.getByRole("button", { name: "Fermer" }).click();
     await page.locator(".project-card-entry-toggle > summary").first().click();
     await page.waitForSelector(".people-project-entry-list .entry-monetary-value");
@@ -220,6 +268,7 @@ const server = http.createServer((req, res) => {
     await assertCardIsSummary();
     await compressedCard.click();
     await inspector.waitFor();
+    await assertInspectorIconSizes();
     assert.equal(await inspector.getAttribute("data-placement"), "sheet");
     assert(await inspector.evaluate(panel => {
       const bounds = panel.getBoundingClientRect();

@@ -34,8 +34,6 @@ const employeesViewState = {
   },
 };
 let pendingEmployeeAnalyticsFrameId = null;
-let peopleEntryInspector = null;
-let peopleEntryInspectorFrame = 0;
 window.resetEmployeesViewData = function () {
   closePeopleEntryInspector();
   employeesViewState.loadSequence++;
@@ -65,7 +63,7 @@ window.invalidateEmployeesViewEntryCache = function (resource) {
     employeesViewState.entryVersions[employeeCode] = (employeesViewState.entryVersions[employeeCode] || 0) + 1;
     delete employeesViewState.detailRequests[employeeCode];
     employeesViewState.entriesByEmployee[employeeCode] = undefined;
-    if (peopleEntryInspector?.employeeCode !== employeeCode) {
+    if (getPeopleEntryInspector()?.context !== employeeCode) {
       employeesViewState.currentMonthByEmployee[employeeCode] = undefined;
     }
   }
@@ -2922,212 +2920,53 @@ async function handlePeopleEntryAction(event) {
   return false;
 }
 
-function getPeopleCalendarEntryKey(entry) {
-  return entry.entryId ? `id:${entry.entryId}` : JSON.stringify([entry.date, entry.punchIn, entry.punchOut]);
-}
-
 function getPeopleCalendarEntryProject(entry) {
   return findProjectByCode(employeesViewState.entryLookups?.projects, entry.projectCode);
 }
 
 function renderPeopleCalendarEntrySummary(entry, employeeCode) {
-  const project = getPeopleCalendarEntryProject(entry);
-  const projectLabel = project?.projectName && project.projectName !== entry.projectCode ? project.projectName : entry.projectCode;
-  const schedule = getEntryWorkSchedule(entry);
-  const compressed = schedule === "compressed";
-  const statusTone = getStatusTone(entry);
-  return `
-    <button type="button" class="calendar-entry people-calendar-entry-trigger"
-      data-entryid="${escapeHtml(entry.entryId || "")}" data-entry-key="${escapeHtml(getPeopleCalendarEntryKey(entry))}"
-      data-employee-code="${escapeHtml(employeeCode)}" data-entry-status="${escapeHtml(String(entry.status || "pending").toLowerCase())}"
-      aria-haspopup="dialog" aria-expanded="false" aria-controls="peopleEntryInspector">
-      <span class="calendar-entry-main${compressed ? " has-compressed-schedule" : ""}">
-        <span class="calendar-entry-time time-value">${getEntryRoundedTimeRangeMarkup(entry)}</span>
-        ${compressed ? renderEntryWorkScheduleBadge(entry) : ""}
-      </span>
-      <span class="people-calendar-project" title="${escapeHtml(project ? formatProjectCodeAndName(project) : projectLabel || "")}">
-        ${!isDiverseEntry(entry) && projectLabel ? renderProjectColorDot(project || entry.projectCode) : ""}
-        <span>${escapeHtml(projectLabel || getEntryContextLabel(entry))}</span>
-      </span>
-      <span class="people-calendar-entry-status">
-        <span class="status-badge ${escapeHtml(statusTone)}">${escapeHtml(getEntryStatusLabel(entry))}</span>
-        ${compressed ? "" : renderEntryWorkScheduleBadge(entry)}
-      </span>
-    </button>`;
+  return renderCalendarEntrySummary(entry, getPeopleCalendarEntryProject(entry), { employeeCode });
 }
 
-function renderPeopleEntryInspector(panel, entry, employeeCode) {
-  const entryId = escapeHtml(entry.entryId || "");
-  const date = escapeHtml(entry.date || "");
-  const punchIn = escapeHtml(entry.punchIn || "");
-  const punchOut = escapeHtml(entry.punchOut || "");
-  const reviewAttributes = `data-employee-code="${escapeHtml(employeeCode)}" data-entryid="${entryId}" data-date="${date}" data-punchin="${punchIn}" data-punchout="${punchOut}"`;
+function renderPeopleEntryInspector(entry, employeeCode) {
+  const reviewAttributes = `data-employee-code="${escapeHtml(employeeCode)}" data-entryid="${escapeHtml(entry.entryId || "")}" data-date="${escapeHtml(entry.date || "")}" data-punchin="${escapeHtml(entry.punchIn || "")}" data-punchout="${escapeHtml(entry.punchOut || "")}"`;
   const canReview = String(entry.status || "pending").toLowerCase() === "pending" && !isEntryOpen(entry) && !isEntryForgottenClockOut(entry) && canApproveEntry(entry);
   const canManage = canModifyEntry(entry);
-  const permission = getEntryPermissionBadgeMarkup(entry);
-  const project = getPeopleCalendarEntryProject(entry);
-  const notes = getEntryNotes(entry);
-  const exactTime = getEntryExactTimeLabel(entry);
-  panel.innerHTML = `
-    <header class="people-entry-inspector-header">
-      <div class="people-entry-inspector-heading">
-        <span class="panel-note">${escapeHtml(formatDateLabel(entry.date))}</span>
-        <h3 id="peopleEntryInspectorTitle" class="time-value" aria-label="${escapeHtml(t("employees.calendarEntryDetails") + " · " + getEntryRoundedTimeRange(entry))}">${getEntryRoundedTimeRangeMarkup(entry)}</h3>
-        <span class="people-entry-inspector-project">${escapeHtml((project && formatProjectCodeAndName(project)) || entry.projectCode || getEntryContextLabel(entry))}</span>
-      </div>
-      <button type="button" class="btn btn-sm btn-outline-secondary people-entry-inspector-close" aria-label="${escapeHtml(t("shared.close"))}">
-        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-      </button>
-    </header>
-    <div class="people-entry-inspector-body">
-      <div class="people-entry-inspector-status">
-        <span class="status-badge ${escapeHtml(getStatusTone(entry))}">${escapeHtml(getEntryStatusLabel(entry))}</span>
-        ${renderEntryWorkScheduleBadge(entry)}
-        <span class="panel-note duration-value">${escapeHtml(secondsToDurationLabel(getEntryDurationSeconds(entry)))}</span>
-        ${renderMonetaryEntryValue(entry)}
-        ${permission}
-      </div>
-      ${exactTime ? `<div class="panel-note">${escapeHtml(exactTime)}</div>` : ""}
-      ${!isDiverseEntry(entry) ? `<div class="panel-note">${escapeHtml(getPeopleProjectEntryContext(entry))}</div>` : ""}
-      ${renderEntryWorkComment(entry)}
-      ${notes.supervisorNote ? `<div class="people-entry-inspector-note"><div class="entry-work-comment-label">${escapeHtml(getEntrySupervisorNoteLabel(entry))}</div><div class="entry-work-comment-text">${escapeHtml(notes.supervisorNote)}</div></div>` : ""}
-    </div>
-    ${canReview || canManage ? `<footer class="people-entry-inspector-footer">
-      ${canReview ? `
-        <button type="button" class="btn btn-success btn-sm people-calendar-approve" ${reviewAttributes}>${escapeHtml(t("action.approve"))}</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm people-calendar-reject" ${reviewAttributes}>${escapeHtml(t("action.reject"))}</button>` : ""}
-      ${canManage ? `<details class="people-entry-inspector-more">
-        <summary class="btn btn-outline-secondary btn-sm" title="${escapeHtml(t("action.more"))}" aria-label="${escapeHtml(t("action.more"))}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
-        <div class="people-entry-inspector-menu">${renderPeopleCalendarManageButtons(entry, employeeCode, true)}</div>
-      </details>` : ""}
-    </footer>` : ""}`;
-}
-
-const PEOPLE_ENTRY_INSPECTOR_MARGIN = 12;
-
-function getPeopleEntryInspectorPosition(anchor, panel, width, height) {
-  const margin = PEOPLE_ENTRY_INSPECTOR_MARGIN, gap = 8;
-  if (width < 640) return { placement: "sheet" };
-  const clampX = value => Math.max(margin, Math.min(value, width - panel.width - margin));
-  const availableRight = Math.floor(width - anchor.right - gap - margin);
-  const availableLeft = Math.floor(anchor.left - gap - margin);
-  // Prefer keeping the two top edges aligned over dropping a full-width panel below the entry.
-  const onRight = availableRight >= panel.width || availableRight >= availableLeft;
-  const sideWidth = Math.min(panel.width, onRight ? availableRight : availableLeft);
-  if (sideWidth >= Math.min(panel.width, 248)) {
-    return {
-      placement: onRight ? "right" : "left",
-      left: onRight ? anchor.right + gap : anchor.left - sideWidth - gap,
-      sideWidth,
-    };
-  }
-  if (anchor.top >= panel.height + gap + margin) return { placement: "above", left: clampX(anchor.left), top: anchor.top - panel.height - gap };
-  if (height - anchor.bottom >= panel.height + gap + margin) return { placement: "below", left: clampX(anchor.left), top: anchor.bottom + gap };
-  return { placement: "sheet" };
-}
-
-function positionPeopleEntryInspector() {
-  if (!peopleEntryInspector) return;
-  const { panel, trigger } = peopleEntryInspector;
-  if (!trigger.isConnected) { panel.hidden = true; return; }
-  const anchor = trigger.getBoundingClientRect();
-  if (!anchor.width || anchor.bottom <= 0 || anchor.top >= window.innerHeight) {
-    closePeopleEntryInspector();
-    return;
-  }
-  panel.hidden = false;
-  delete panel.dataset.placement;
-  panel.style.maxWidth = "";
-  const next = getPeopleEntryInspectorPosition(anchor, panel.getBoundingClientRect(), document.documentElement.clientWidth, window.innerHeight);
-  panel.dataset.placement = next.placement;
-  let top = next.top;
-  if (next.sideWidth != null) {
-    panel.style.maxWidth = `${next.sideWidth}px`;
-    const margin = PEOPLE_ENTRY_INSPECTOR_MARGIN;
-    top = Math.max(margin, Math.min(anchor.top, window.innerHeight - panel.offsetHeight - margin));
-  }
-  panel.style.left = next.left == null ? "" : `${Math.round(next.left)}px`;
-  panel.style.top = top == null ? "" : `${Math.round(top)}px`;
-}
-
-function schedulePeopleEntryInspectorPosition() {
-  if (!peopleEntryInspector || peopleEntryInspectorFrame) return;
-  peopleEntryInspectorFrame = window.requestAnimationFrame(() => {
-    peopleEntryInspectorFrame = 0;
-    positionPeopleEntryInspector();
+  const actions = `${canReview ? `
+    <button type="button" class="btn btn-success btn-sm people-calendar-approve" ${reviewAttributes}>${escapeHtml(t("action.approve"))}</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm people-calendar-reject" ${reviewAttributes}>${escapeHtml(t("action.reject"))}</button>` : ""}
+    ${canManage ? `<details class="calendar-entry-inspector-more">
+      <summary class="btn btn-outline-secondary btn-sm calendar-entry-icon-button" title="${escapeHtml(t("action.more"))}" aria-label="${escapeHtml(t("action.more"))}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary>
+      <div class="calendar-entry-inspector-menu">${renderPeopleCalendarManageButtons(entry, employeeCode, true)}</div>
+    </details>` : ""}`.trim();
+  return renderCalendarEntryDetails(entry, {
+    project: getPeopleCalendarEntryProject(entry),
+    context: isDiverseEntry(entry) ? "" : getPeopleProjectEntryContext(entry),
+    statusExtras: renderMonetaryEntryValue(entry) + getEntryPermissionBadgeMarkup(entry),
+    actions,
   });
 }
 
-function closePeopleEntryInspector({ restoreFocus = false } = {}) {
-  if (!peopleEntryInspector) return;
-  const { trigger, panel } = peopleEntryInspector;
-  peopleEntryInspector = null;
-  if (peopleEntryInspectorFrame) {
-    window.cancelAnimationFrame(peopleEntryInspectorFrame);
-    peopleEntryInspectorFrame = 0;
-  }
-  trigger.setAttribute("aria-expanded", "false");
-  panel.remove();
-  if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+function getPeopleEntryInspector() {
+  return calendarEntryInspector.get("employeesView");
 }
-window.closePeopleEntryInspector = closePeopleEntryInspector;
+
+function closePeopleEntryInspector() {
+  calendarEntryInspector.close("employeesView");
+}
 
 function openPeopleEntryInspector(trigger) {
-  if (peopleEntryInspector?.trigger === trigger) { closePeopleEntryInspector({ restoreFocus: true }); return; }
-  closePeopleEntryInspector();
-  closeEntryNotesPopover();
   const { employeeCode, entryKey } = trigger.dataset;
-  const entry = getVisibleEmployeeEntries(employeeCode).find(row => getPeopleCalendarEntryKey(row) === entryKey);
+  const entry = getVisibleEmployeeEntries(employeeCode).find(row => getCalendarEntryKey(row) === entryKey);
   if (!entry) return;
-  const panel = document.createElement("aside");
-  panel.id = "peopleEntryInspector";
-  panel.className = "people-entry-inspector";
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-labelledby", "peopleEntryInspectorTitle");
-  panel.addEventListener("click", event => {
-    if (event.target.closest(".people-entry-inspector-close")) closePeopleEntryInspector({ restoreFocus: true });
-    else void handlePeopleEntryAction(event);
+  calendarEntryInspector.open(trigger, {
+    view: "employeesView",
+    context: employeeCode,
+    entry,
+    render: row => renderPeopleEntryInspector(row, employeeCode),
+    onAction: event => void handlePeopleEntryAction(event),
   });
-  renderPeopleEntryInspector(panel, entry, employeeCode);
-  peopleEntryInspector = { employeeCode, entryKey, trigger, panel };
-  trigger.setAttribute("aria-expanded", "true");
-  document.body.appendChild(panel);
-  positionPeopleEntryInspector();
-  if (!panel.hidden) panel.querySelector(".people-entry-inspector-close")?.focus({ preventScroll: true });
 }
-
-function refreshPeopleEntryInspector(container, employeeCode, entries) {
-  if (!peopleEntryInspector) return;
-  const current = peopleEntryInspector;
-  const trigger = current.employeeCode === employeeCode && Array.from(container.querySelectorAll(".people-calendar-entry-trigger"))
-    .find(node => node.dataset.entryKey === current.entryKey);
-  const entry = trigger && entries.find(row => getPeopleCalendarEntryKey(row) === current.entryKey);
-  if (!entry) { closePeopleEntryInspector(); return; }
-  const focusWithin = current.panel.contains(document.activeElement) || document.activeElement === document.body;
-  current.trigger = trigger;
-  trigger.setAttribute("aria-expanded", "true");
-  renderPeopleEntryInspector(current.panel, entry, employeeCode);
-  positionPeopleEntryInspector();
-  if (focusWithin && !current.panel.hidden) current.panel.querySelector(".people-entry-inspector-close")?.focus({ preventScroll: true });
-}
-
-document.addEventListener("pointerdown", event => {
-  if (!peopleEntryInspector || document.body.classList.contains("modal-open")) return;
-  if (!peopleEntryInspector.panel.contains(event.target) && !event.target.closest(".people-calendar-entry-trigger")) closePeopleEntryInspector();
-});
-document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !peopleEntryInspector || document.body.classList.contains("modal-open")) return;
-  event.preventDefault();
-  const menu = peopleEntryInspector.panel.querySelector(".people-entry-inspector-more[open]");
-  if (menu) {
-    menu.open = false;
-    menu.querySelector("summary")?.focus({ preventScroll: true });
-    return;
-  }
-  closePeopleEntryInspector({ restoreFocus: true });
-});
-window.addEventListener("resize", schedulePeopleEntryInspectorPosition);
-window.addEventListener("scroll", schedulePeopleEntryInspectorPosition, { capture: true, passive: true });
 
 function renderEmployeeDetail(employee) {
   const container = document.getElementById("employeeDetailContainer");
@@ -3283,7 +3122,7 @@ function renderEmployeeDetail(employee) {
       </div>
     </section>
   `;
-  refreshPeopleEntryInspector(container, employee.code, entries);
+  calendarEntryInspector.refresh("employeesView", employee.code, container, entries);
 }
 
 async function loadEmployeeDetail(employeeCode) {
@@ -3302,7 +3141,8 @@ async function loadEmployeeDetail(employeeCode) {
   const version = employeesViewState.entryVersions[employeeCode] || 0;
 
   // Keep an open entry anchored while its employee snapshot refreshes.
-  if (peopleEntryInspector?.employeeCode !== employeeCode || !peopleEntryInspector.trigger.isConnected) {
+  const inspector = getPeopleEntryInspector();
+  if (inspector?.context !== employeeCode || !inspector.trigger.isConnected) {
     setLoadingState("employeeDetailContainer", "detail", 1);
   }
 
@@ -3315,7 +3155,7 @@ async function loadEmployeeDetail(employeeCode) {
   } catch (error) {
     if (generation !== employeesViewState.entryGeneration || version !== (employeesViewState.entryVersions[employeeCode] || 0)) return false;
     console.error("Error loading employee detail entries:", error);
-    if (peopleEntryInspector?.employeeCode === employeeCode) closePeopleEntryInspector();
+    if (getPeopleEntryInspector()?.context === employeeCode) closePeopleEntryInspector();
     container.innerHTML = createEmptyState(t("dashboard.timelineLoadError"));
     return false;
   } })();
@@ -3372,7 +3212,7 @@ function loadEmployeesView({ rethrowOnError = false } = {}) {
   if (employeesViewState.statisticsRequested && !document.getElementById("employeeAnalyticsBody")?.classList.contains("d-none")) setEmployeeAnalyticsLoadingState();
   employeesViewState.employeeAnalyticsSignature = "";
   const detailContainer = document.getElementById("employeeDetailContainer");
-  if (!peopleEntryInspector?.trigger.isConnected) detailContainer.replaceChildren();
+  if (!getPeopleEntryInspector()?.trigger.isConnected) detailContainer.replaceChildren();
   const scope = document.getElementById("employeesScopeSelect").value || "active";
   const includeStats = employeesViewState.statisticsRequested || Boolean(employeesViewState.selectedProjectCode);
   return fetch(apiUrl + "employees/bootstrap?scope=" + encodeURIComponent(scope) + (includeStats ? "&includeStats=true" : ""))
@@ -3541,7 +3381,8 @@ async function openEmployeeDetailFromDirectory(employeeCode) {
   if (!normalizedEmployeeCode) {
     return false;
   }
-  if (peopleEntryInspector && peopleEntryInspector.employeeCode !== normalizedEmployeeCode) closePeopleEntryInspector();
+  const inspector = getPeopleEntryInspector();
+  if (inspector && inspector.context !== normalizedEmployeeCode) closePeopleEntryInspector();
 
   employeesViewState.selectedEmployeeCode = normalizedEmployeeCode;
   updateActiveEmployeeDirectoryCard();
@@ -3608,7 +3449,7 @@ document.getElementById("employeeDetailContainer").addEventListener("change", ev
 });
 
 document.getElementById("employeeDetailContainer").addEventListener("click", async event => {
-  const entryTrigger = event.target.closest(".people-calendar-entry-trigger");
+  const entryTrigger = event.target.closest(".calendar-entry-trigger");
   if (entryTrigger) { openPeopleEntryInspector(entryTrigger); return; }
   if (handleGc179ExportReceiptClick(event)) return;
   const rejectedTimeButton = event.target.closest(".employee-rejected-time-action");

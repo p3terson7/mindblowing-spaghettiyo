@@ -170,7 +170,7 @@ assert.match(selfSource, /if \(type === "out" && !workComment\)/, "Every clock-o
 assert.match(selfSource, /punchPayload\.workComment = workComment/, "Normal overtime clock-out must send workComment to the backend.");
 assert.match(selfSource, /punchPayload\.diverseSummary = workComment/, "Diverse clock-out must preserve the diverseSummary contract.");
 assert.match(selfSource, /JSON\.stringify\(punchPayload\)/, "Clock-out must submit the type-specific comment payload.");
-assert.match(selfSource, /renderEntryNotesPreview\(entry, \{ allowEmployeeAddition: true \}\)/, "Employees can add a supplement from the calendar notes reader.");
+assert.match(selfSource, /renderSelfEntryInspector[\s\S]*?renderSelfEntryCommentAttribute\(entry\)/, "Employees can add a supplement from the calendar inspector.");
 assert.doesNotMatch(selfSource, /expandedNotes|calendar-note-toggle|calendar-entry-note/, "The self calendar still carries the old inline expansion system.");
 
 assert.match(dashboardSource, /renderDashboardApprovalQueue[\s\S]*?renderEntryWorkComment\(entry\)/, "Dashboard approvals must show employee comments.");
@@ -186,7 +186,7 @@ assert.doesNotMatch(dashboardSource.slice(dashboardSource.indexOf('document.getE
 assert.match(approvalsSource, /buildApprovalCard[\s\S]*?renderEntryWorkComment\(entry\)/, "Review cards must show employee comments.");
 assert.match(approvalsSource, /buildApprovalCard[\s\S]*?getEntrySupervisorNoteLabel\(entry\)/, "Review cards must show supervisor attribution.");
 assert.match(employeesSource, /renderPeopleProjectEntryRows[\s\S]*?renderEntryNotesPreview\(entry, \{ iconOnly: true \}\)/, "Employee project rows must use the compact notes reader.");
-assert.match(employeesSource, /function renderPeopleEntryInspector[\s\S]*?renderEntryWorkComment\(entry\)/, "Calendar notes belong in the inspector, not in every day cell.");
+assert.match(utilitiesSource, /function renderCalendarEntryDetails[\s\S]*?renderEntryWorkComment\(entry\)/, "Calendar notes belong in the inspector, not in every day cell.");
 assert.match(employeesSource, /entryPreview = dayEntries\.map\(entry => renderPeopleCalendarEntrySummary\(entry, employee.code\)\)/, "Calendar cells should only render an entry summary.");
 assert.doesNotMatch(employeesSource, /expandedNotes|calendar-note-toggle|calendar-entry-note/, "The administrative calendar still carries the old inline expansion system.");
 assert.match(employeesSource, /data-workcomment=/, "Employee calendar edit buttons must retain the comment contract.");
