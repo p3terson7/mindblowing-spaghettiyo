@@ -7,8 +7,8 @@ Après un déploiement complet, ouvre `SAPHIR-Distribution` et lance le script d
 ## Préparer le classeur
 
 - Rangée 1 : titre. Rangée 2 : en-têtes. À partir de la rangée 3 : une personne par rangée. Les rangées vides sont ignorées.
-- En-têtes : **NOM DE FAMILLE prénom**, **SIGRH**, **CIDP**, **GROUPE**, **SOUS GROUPE**, **ÉCHELON**, **TEMPS COMPRIMÉ**. Le CIDP remplit le champ CIDP du profil GC179.
-- Utilise `OUI` ou `NON` pour le temps comprimé. Pour un nom composé, le format `DE LA RIVE, Anne-Marie` évite toute ambiguïté.
+- En-têtes : **NOM DE FAMILLE prénom**, **SIGRH**, **CIDP**, **GROUPE**, **SOUS GROUPE**, **ÉCHELON**, **HORAIRE VARIABLE (ADT)**. **TEMPS COMPRIMÉ** est aussi accepté comme dernier en-tête. Le CIDP remplit le champ CIDP du profil GC179.
+- Dans la colonne d’horaire, `OUI` active le temps comprimé dans SAPHIR et `NON` conserve l’horaire régulier. Pour un nom composé, le format `DE LA RIVE, Anne-Marie` évite toute ambiguïté.
 - Le SIGRH et le CIDP ont neuf chiffres. Si Excel stocke un identifiant comme un nombre, le script remet les zéros initiaux. Pour une cellule texte, saisis les neuf chiffres. Les sous-groupes et échelons sont complétés à deux chiffres.
 
 ## Valider et importer

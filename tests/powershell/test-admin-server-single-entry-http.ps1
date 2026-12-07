@@ -64,13 +64,13 @@ function Write-TestJson {
 }
 
 function New-TestEmployeeWorkbook {
-    param([string]$Path, [object[]]$Rows)
+    param([string]$Path, [object[]]$Rows, [string]$ScheduleHeader = "TEMPS COMPRIMÉ")
     # Minimal OOXML fixture: workbook relationships, inline and shared text,
     # and numeric cells whose display padding is not stored in the ZIP.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
     try {
-        $headers = @(("NOM DE FAMILLE Pr" + [char]0xE9 + "nom"), "SIGRH", "CIDP", "GROUPE", "SOUS-GROUPE", ([string][char]0xC9 + "CHELON"), ("TEMPS COMPRIM" + [char]0xC9))
+        $headers = @("NOM DE FAMILLE  prénom", "SIGRH", "CIDP", "GROUPE", "SOUS GROUPE", "ÉCHELON", $ScheduleHeader)
         $rowsXml = '<row r="1"><c r="A1" t="inlineStr"><is><t>Staff import fixture</t></is></c></row>'
         $line = 1
         foreach ($row in @((,$headers) + $Rows)) {
@@ -581,8 +581,18 @@ try {
     Assert-True $conflictFailed "A new SIGRH with an existing CIDP should prevent all writes."
     Assert-Equal $beforeImport ([IO.File]::ReadAllText($usersPath)) "A conflicting CIDP changed the directory."
 
+    $unknownHeaderWorkbook = Join-Path $tempRoot "employees-unknown-header.xlsx"
+    New-TestEmployeeWorkbook $unknownHeaderWorkbook $excelRows -ScheduleHeader "Notes"
+    $headerRejected = $false
+    try { & $importScript $unknownHeaderWorkbook -SheetName "Personnel" | Out-Null }
+    catch {
+        if ($_.Exception.Message -ne "Rangée 2 : en-têtes manquants ou non reconnus : HORAIRE VARIABLE (ADT) ou TEMPS COMPRIMÉ.") { throw }
+        $headerRejected = $true
+    }
+    Assert-True $headerRejected "A missing schedule header must be reported without listing the other six recognized fields."
+
     $workbook = Join-Path $tempRoot "employees.xlsx"
-    New-TestEmployeeWorkbook $workbook $excelRows
+    New-TestEmployeeWorkbook $workbook $excelRows -ScheduleHeader "HORAIRE VARIABLE (ADT)"
     $preview = & $importScript $workbook -SheetName "Personnel"
     Assert-Equal 4 $preview.LignesValides "Header, data and blank row detection was incorrect."
     Assert-Equal $beforeImport ([IO.File]::ReadAllText($usersPath)) "Preview changed the directory."

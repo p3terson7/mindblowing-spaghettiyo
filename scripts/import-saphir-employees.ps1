@@ -98,6 +98,7 @@ function Get-EmployeeImportHeaderKey {
         '^SOUS ?GROUPE$' { 'SubGroup'; break }
         '^(ECHELON|NIVEAU)$' { 'Level'; break }
         '^(TEMPS|HORAIRE) COMPRIME$' { 'Compressed'; break }
+        '^HORAIRE VARIABLE( ADT)?$' { 'Compressed'; break }
     }
 }
 
@@ -193,8 +194,19 @@ function Read-EmployeeImportWorkbook {
             if ($cell.Formula -or $headers.ContainsValue($key)) { throw "En-tête ambigu dans la cellule $($node.GetAttribute('r'))." }
             $headers[($node.GetAttribute("r") -replace '[0-9]+$', '')] = $key
         }
-        if ($headers.Count -ne 7) {
-            throw "Rangée 2 : en-têtes requis : NOM DE FAMILLE prénom, SIGRH, CIDP, GROUPE, SOUS GROUPE, ÉCHELON, TEMPS COMPRIMÉ."
+        $requiredHeaders = [ordered]@{
+            Name = "NOM DE FAMILLE prénom"
+            Code = "SIGRH"
+            Pri = "CIDP"
+            Group = "GROUPE"
+            SubGroup = "SOUS GROUPE"
+            Level = "ÉCHELON"
+            Compressed = "HORAIRE VARIABLE (ADT) ou TEMPS COMPRIMÉ"
+        }
+        $missingHeaders = @($requiredHeaders.Keys | Where-Object { -not $headers.ContainsValue($_) } |
+            ForEach-Object { $requiredHeaders[$_] })
+        if ($missingHeaders.Count -gt 0) {
+            throw "Rangée 2 : en-têtes manquants ou non reconnus : $($missingHeaders -join ', ')."
         }
         $rows = [System.Collections.Generic.List[object]]::new()
         $issues = [System.Collections.Generic.List[object]]::new()
@@ -227,7 +239,7 @@ function Read-EmployeeImportWorkbook {
                 switch ($fields.Compressed.Text.ToUpperInvariant()) {
                     { $_ -in @("OUI", "YES", "VRAI", "TRUE", "1") } { $compressed = $true }
                     { $_ -in @("NON", "NO", "FAUX", "FALSE", "0") } { $compressed = $false }
-                    default { throw "Temps comprimé : indique OUI ou NON." }
+                    default { throw "Horaire variable (ADT) / temps comprimé : indique OUI ou NON." }
                 }
                 if ($seenCodes.ContainsKey($code)) { throw "SIGRH en double (déjà à la rangée $($seenCodes[$code]))." }
                 if ($seenPri.ContainsKey($pri)) { throw "CIDP en double (déjà à la rangée $($seenPri[$pri]))." }
