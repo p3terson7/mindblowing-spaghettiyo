@@ -84,8 +84,10 @@ const server = http.createServer(async (req, res) => {
     const waitForText = async (id, phrase) => page.waitForFunction(
       ({ id, phrase }) => document.getElementById(id).textContent.includes(phrase), { id, phrase }
     );
-    await page.goto(origin);
+    await page.goto(origin + "/?saphirTrace=detailed");
     await waitForText("selfPunchRequirement", "une option de paiement");
+    assert.equal(await page.evaluate(() => typeof window.SaphirPerformance), "undefined",
+      "Old bookmark parameters must not enable a browser trace.");
     assert(await primary.isDisabled());
     assert.equal(reads, 1);
     assert.deepEqual(requests.filter(url => url.startsWith("/self/")), ["/self/bootstrap"]);

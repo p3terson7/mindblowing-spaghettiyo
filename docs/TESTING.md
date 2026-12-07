@@ -62,16 +62,6 @@ Arrêter au premier échec et conserver un rapport JSON :
 ./scripts/test-all.ps1 -FailFast -ReportPath ./output/test-reports/phase0-local.json
 ```
 
-Ajouter la baseline synthétique de performance :
-
-```powershell
-./scripts/test-all.ps1 -IncludeBenchmark -ReportPath ./output/test-reports/phase0-baseline.json
-```
-
-La baseline mesure les durées médianes/p95 ainsi que le nombre de lectures,
-d'analyses JSON et d'écritures. Elle n'importe pas la configuration de
-l'application et travaille dans un répertoire temporaire unique.
-
 ## Contrat de topologie
 
 La suite protège également la structure de source et le contenu livré :

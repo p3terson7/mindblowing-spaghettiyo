@@ -108,23 +108,6 @@ entries.forEach(entry => {
   projectGroups.get(projectCode).push(entry);
 });
 
-function median(values) {
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
-function measure(action, iterations = 9) {
-  const samples = [];
-  let result;
-  action();
-  for (let index = 0; index < iterations; index += 1) {
-    const startedAt = performance.now();
-    result = action();
-    samples.push(performance.now() - startedAt);
-  }
-  return { milliseconds: median(samples), result, runs: iterations + 1 };
-}
-
 function renderLegacyCollapsedDetails() {
   return Array.from(projectGroups, ([projectCode, projectEntries]) => (
     `<details data-project="${projectCode}"><summary>${projectEntries.length}</summary>${renderSyntheticRows(projectEntries, "EMP-1")}</details>`
@@ -139,16 +122,14 @@ function renderLazyCollapsedDetails() {
 
 renderCallCount = 0;
 renderedRowCount = 0;
-const legacy = measure(renderLegacyCollapsedDetails);
-const legacyRenderedRows = renderedRowCount / legacy.runs;
+const legacy = renderLegacyCollapsedDetails();
+const legacyRenderedRows = renderedRowCount;
 renderCallCount = 0;
 renderedRowCount = 0;
-const lazy = measure(renderLazyCollapsedDetails);
+const lazy = renderLazyCollapsedDetails();
 
 assert.equal(legacyRenderedRows, entries.length, "legacy fixture must render every hidden row per run");
 assert.equal(renderedRowCount, 0, "lazy fixture must render no hidden rows");
-assert.ok(lazy.result.length < legacy.result.length / 20, "lazy collapsed markup should be materially smaller");
+assert.ok(lazy.length < legacy.length / 20, "lazy collapsed markup should be materially smaller");
 
 console.log("Employee detail lazy-disclosure test passed.");
-console.log(`Synthetic initial render (10,000 entries / ${projectGroups.size} projects): ${legacy.milliseconds.toFixed(2)} ms legacy vs ${lazy.milliseconds.toFixed(2)} ms lazy.`);
-console.log(`Mounted entry rows: ${entries.length} legacy vs 0 lazy; HTML: ${(legacy.result.length / 1024).toFixed(1)} KiB vs ${(lazy.result.length / 1024).toFixed(1)} KiB.`);

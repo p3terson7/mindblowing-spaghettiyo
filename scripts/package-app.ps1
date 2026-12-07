@@ -48,7 +48,7 @@ function Complete-PackageBootstrapLayout {
     # Retire only these publisher-owned duplicate entry points. Preserve them
     # in a recoverable archive; never recursively clean the distribution/DATA.
     $archiveRoot = $null
-    foreach ($name in @('Launch SAPHIR.bat', 'Launch SAPHIR.vbs', 'SAPHIR Launcher.vbs', 'SAPHIR Launcher Host.vbs', 'Stop SAPHIR.bat', 'Stop SAPHIR.vbs', 'Benchmark SAPHIR.bat', 'SAPHIR.ico')) {
+    foreach ($name in @('Launch SAPHIR.bat', 'Launch SAPHIR.vbs', 'SAPHIR Launcher.vbs', 'SAPHIR Launcher Host.vbs', 'Stop SAPHIR.bat', 'Stop SAPHIR.vbs', 'SAPHIR.ico')) {
         $path = Join-Path $DistributionRoot $name
         if (-not [IO.File]::Exists($path)) { continue }
         if (-not $archiveRoot) {
@@ -66,6 +66,41 @@ function Complete-PackageBootstrapLayout {
         }
     }
     if ($archiveRoot) { Write-Host "Previous duplicate launcher files were moved to $archiveRoot (recoverable)." }
+}
+
+function Move-RetiredBenchmarkTools {
+    param([Parameter(Mandatory = $true)][string]$DistributionRoot)
+
+    # Upgrades publish individual files to a stable directory. Removing an item
+    # from the package list alone would leave its previous published copy live.
+    $relativePaths = @(
+        'Benchmark SAPHIR.bat',
+        'tools/Benchmark SAPHIR.bat',
+        'scripts/start-performance-capture.ps1',
+        'scripts/analyze-performance-trace.ps1',
+        'scripts/benchmark-live-app.ps1'
+    )
+    $legacyRoot = Join-Path $DistributionRoot 'deployment/legacy-bootstrap'
+    if (Test-Path -LiteralPath $legacyRoot -PathType Container) {
+        foreach ($folder in Get-ChildItem -LiteralPath $legacyRoot -Directory) {
+            if (-not ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                $relativePaths += "deployment/legacy-bootstrap/$($folder.Name)/Benchmark SAPHIR.bat"
+            }
+        }
+    }
+
+    $retiredRoot = $null
+    foreach ($relativePath in $relativePaths) {
+        $source = Join-Path $DistributionRoot $relativePath
+        if (-not [IO.File]::Exists($source)) { continue }
+        if (-not $retiredRoot) {
+            $retiredRoot = Join-Path (Split-Path -Parent $DistributionRoot) ('SAPHIR-Retired-Tools/' + [Guid]::NewGuid().ToString('N'))
+        }
+        $destination = Join-Path $retiredRoot $relativePath
+        Ensure-PackageDirectory (Split-Path -Parent $destination)
+        Move-Item -LiteralPath $source -Destination $destination -ErrorAction Stop
+    }
+    if ($retiredRoot) { Write-Host "Obsolete benchmark tools moved outside the distribution to $retiredRoot (recoverable)." }
 }
 
 function Write-PackagePlainTextGuide {
@@ -394,12 +429,10 @@ try {
     Copy-PackageItem -Source (Join-Path $launcherSourceRoot "Installer SAPHIR sur le Bureau.vbs") -Destination (Join-Path $bootstrapRoot "Installer SAPHIR sur le Bureau.vbs")
     Copy-PackageItem -Source (Join-Path $launcherSourceRoot "Installer SAPHIR sur le Bureau.vbs") -Destination (Join-Path $bootstrapRoot "Install SAPHIR Shortcut.vbs")
     Write-PackagePlainTextGuide -Source (Join-Path -Path $repoRoot -ChildPath "docs/EMPLOYEE-QUICK-START.md") -Destination (Join-Path -Path $bootstrapRoot -ChildPath "GUIDE-DEMARRAGE-SAPHIR.txt")
-    Copy-PackageItem -Source (Join-Path $launcherSourceRoot "Benchmark SAPHIR.bat") -Destination (Join-Path $bootstrapRoot "tools/Benchmark SAPHIR.bat")
     Copy-PackageItem -Source (Join-Path $launcherSourceRoot "backfill-compensation.ps1") -Destination (Join-Path $bootstrapRoot "scripts/backfill-compensation.ps1")
+    Copy-PackageItem -Source (Join-Path $repoRoot "scripts/import-saphir-employees.ps1") -Destination (Join-Path $bootstrapRoot "scripts/import-saphir-employees.ps1")
     Copy-PackageItem -Source (Join-Path $repoRoot "docs/COMPENSATION-BACKFILL.md") -Destination (Join-Path $bootstrapRoot "tools/COMPENSATION-BACKFILL.md")
-    foreach ($diagnosticScript in @("start-performance-capture.ps1", "analyze-performance-trace.ps1", "benchmark-live-app.ps1")) {
-        Copy-PackageItem -Source (Join-Path $repoRoot ("scripts/" + $diagnosticScript)) -Destination (Join-Path $bootstrapRoot ("scripts/" + $diagnosticScript))
-    }
+    Copy-PackageItem -Source (Join-Path $repoRoot "docs/IMPORT-EMPLOYES.md") -Destination (Join-Path $bootstrapRoot "tools/IMPORT-EMPLOYES.md")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/launch-cached-app.ps1") -Destination (Join-Path -Path $bootstrapRoot -ChildPath "scripts/launch-cached-app.ps1")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/saphir-launcher.ps1") -Destination (Join-Path -Path $bootstrapRoot -ChildPath "scripts/saphir-launcher.ps1")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/stop-all.ps1") -Destination (Join-Path -Path $bootstrapRoot -ChildPath "scripts/stop-all.ps1")
@@ -409,12 +442,10 @@ try {
     Convert-PackagePowerShellFilesToUtf8Bom -Root $bootstrapRoot
 
     $launcherFingerprintPaths = @(
-        "tools/Benchmark SAPHIR.bat",
         "tools/COMPENSATION-BACKFILL.md",
+        "tools/IMPORT-EMPLOYES.md",
         "scripts/backfill-compensation.ps1",
-        "scripts/start-performance-capture.ps1",
-        "scripts/analyze-performance-trace.ps1",
-        "scripts/benchmark-live-app.ps1",
+        "scripts/import-saphir-employees.ps1",
         "scripts/lib/ApplicationLayout.ps1",
         "scripts/lib/RuntimeLayout.ps1",
         "scripts/lib/ServerControl.ps1",
@@ -448,6 +479,7 @@ try {
             Publish-PackageFileAtomic -Source (Join-Path -Path $bootstrapRoot -ChildPath $relativePath) -Destination (Join-Path -Path $distributionRoot -ChildPath $relativePath)
         }
         Complete-PackageBootstrapLayout -DistributionRoot $distributionRoot
+        Move-RetiredBenchmarkTools -DistributionRoot $distributionRoot
 
         Write-Host "SAPHIR launcher bootstrap published successfully."
         Write-Host "No application ZIP, current.json pointer, or DATA file was changed."
@@ -473,13 +505,12 @@ try {
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "docs/GC179.pdf") -Destination (Join-Path -Path $runtimeRoot -ChildPath "docs/GC179.pdf")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/launch-app.ps1") -Destination (Join-Path -Path $runtimeRoot -ChildPath "scripts/launch-app.ps1")
     Copy-PackageItem -Source (Join-Path $repoRoot "scripts/backfill-compensation.ps1") -Destination (Join-Path $runtimeRoot "scripts/backfill-compensation.ps1")
+    Copy-PackageItem -Source (Join-Path $repoRoot "scripts/import-saphir-employees.ps1") -Destination (Join-Path $runtimeRoot "scripts/import-saphir-employees.ps1")
     Copy-PackageItem -Source (Join-Path $repoRoot 'scripts/update-launcher.ps1') -Destination (Join-Path $runtimeRoot 'scripts/update-launcher.ps1')
     Copy-PackageItem -Source (Join-Path $repoRoot 'scripts/lib/LauncherUpdate.ps1') -Destination (Join-Path $runtimeRoot 'scripts/lib/LauncherUpdate.ps1')
     Write-PackageJsonAtomic -Path (Join-Path $runtimeRoot 'scripts/launcher-origin.json') -Value @{ distributionRoot = [IO.Path]::GetFullPath($distributionRoot); launcherFingerprint = $launcherFingerprint }
     Copy-PackageItem -Source (Join-Path $repoRoot "docs/COMPENSATION-BACKFILL.md") -Destination (Join-Path $runtimeRoot "docs/COMPENSATION-BACKFILL.md")
-    foreach ($diagnosticScript in @("start-performance-capture.ps1", "analyze-performance-trace.ps1", "benchmark-live-app.ps1")) {
-        Copy-PackageItem -Source (Join-Path $repoRoot ("scripts/" + $diagnosticScript)) -Destination (Join-Path $runtimeRoot ("scripts/" + $diagnosticScript))
-    }
+    Copy-PackageItem -Source (Join-Path $repoRoot "docs/IMPORT-EMPLOYES.md") -Destination (Join-Path $runtimeRoot "docs/IMPORT-EMPLOYES.md")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/lib/RuntimeLayout.ps1") -Destination (Join-Path -Path $runtimeRoot -ChildPath "scripts/lib/RuntimeLayout.ps1")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/lib/ServerControl.ps1") -Destination (Join-Path -Path $runtimeRoot -ChildPath "scripts/lib/ServerControl.ps1")
     Copy-PackageItem -Source (Join-Path -Path $repoRoot -ChildPath "scripts/lib/ApplicationLayout.ps1") -Destination (Join-Path -Path $runtimeRoot -ChildPath "scripts/lib/ApplicationLayout.ps1")
@@ -545,6 +576,8 @@ try {
         "app/frontend/assets/vendor/echarts/LICENSE",
         "app/frontend/assets/vendor/echarts/NOTICE",
         "docs/GC179.pdf",
+        "docs/IMPORT-EMPLOYES.md",
+        "scripts/import-saphir-employees.ps1",
         "scripts/launch-app.ps1",
         "scripts/lib/ApplicationLayout.ps1",
         "scripts/lib/RuntimeLayout.ps1",
@@ -593,6 +626,7 @@ try {
         Publish-PackageFileAtomic -Source (Join-Path -Path $bootstrapRoot -ChildPath $relativePath) -Destination (Join-Path -Path $distributionRoot -ChildPath $relativePath)
     }
     Complete-PackageBootstrapLayout -DistributionRoot $distributionRoot
+    Move-RetiredBenchmarkTools -DistributionRoot $distributionRoot
 
     # Publish the small pointer last. Employees either see the previous complete
     # release or this complete, checksummed release—never a half-copied update.

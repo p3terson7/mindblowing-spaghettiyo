@@ -194,24 +194,6 @@ PowerShell 5.1 checks passed, not a claim of executing the new UI on Windows.
 A real Chromium smoke run also exercised lazy Personnel directory/detail/
 analytics, Review/history, and Projects: 10 browser/backend correlations, no
 JavaScript errors, no incomplete spans, and preserved 40-employee/40-pending
-dashboard totals. Artifacts: `output/view-loading-browser-smoke-final`. Reproduce that
-optional development smoke with `SAPHIR_VALIDATE_LAZY_VIEWS=1` and the existing
-`scripts/dev/capture-performance-browser-sample.js` (installed Playwright and
-Chromium required; no SAPHIR runtime dependency was added).
+dashboard totals. Artifacts: `output/view-loading-browser-smoke-final`.
 
-From a **source checkout**, not an installed distribution:
-
-```powershell
-.\scripts\benchmark-view-loading.ps1 -ReportPath .\output\view-loading.json
-.\scripts\benchmark-view-loading.ps1 -FixtureParent 'R:\approved-test-folder' `
-  -ReportPath .\output\view-loading-smb.json
-```
-
-Only owned GUID fixture/runtime subfolders are created/removed; existing DATA is
-not used. `-ApplicationRoot <baseline-checkout>\app` selects baseline sources;
-`-Views 'history?page=1'` measures optional history. Missing matching backend
-summaries fail the benchmark instead of yielding incomplete counts. The caller's
-PowerShell runtime is reused, including Windows PowerShell 5.1.
-
-The deployed **Benchmark SAPHIR.bat** remains the automatic real-data API report
-collector. Its sequential rounds are not independent per-view cold tests.
+These measurements are historical. The benchmark and browser tracing tools are no longer shipped.

@@ -6,8 +6,6 @@ L'implémentation des dépendances, ses garanties de réconciliation et ses mesu
 sont décrites dans [DEPENDENCY-CACHE-IMPLEMENTATION.md](DEPENDENCY-CACHE-IMPLEMENTATION.md).
 Le chargement à froid, les lectures bornées et la capacité mesurée du cache
 sont documentés dans [COLD-DASHBOARD-PERFORMANCE.md](COLD-DASHBOARD-PERFORMANCE.md).
-La capture locale persistante, le guide Windows et les limites des mesures
-sont décrits dans [PERFORMANCE-TRACING.md](PERFORMANCE-TRACING.md).
 Le chargement léger des vues, la pagination et les mesures avant/après sont
 décrits dans [VIEW-LOADING-PERFORMANCE.md](VIEW-LOADING-PERFORMANCE.md).
 

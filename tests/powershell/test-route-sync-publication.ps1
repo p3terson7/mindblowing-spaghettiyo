@@ -311,7 +311,7 @@ function Invoke-DirectoryServiceResult {
     }
 }
 function Add-EmployeeDirectoryRecord {
-    param([string]$EmployeeCode, [string]$DisplayName, [string]$InitialPassword, [bool]$MustChangePassword, [string]$Role, $TimeEntryTypes, $Gc179Profile)
+    param([string]$EmployeeCode, [string]$DisplayName, [string]$InitialPassword, [bool]$MustChangePassword, [string]$Role, $TimeEntryTypes, $Gc179Profile, [switch]$CreateOnly)
     return Invoke-DirectoryServiceResult
 }
 function Update-EmployeeDirectoryRecord {
@@ -354,7 +354,7 @@ function Invoke-DirectoryRoute {
     }
 
     $request = [PSCustomObject]@{ HttpMethod = $httpMethod; Url = [PSCustomObject]@{ AbsolutePath = $absolutePath } }
-    $response = [PSCustomObject]@{}
+    $response = [PSCustomObject]@{ Headers = @{} }
     $script:RequestPayload = [PSCustomObject]@{
         code = $employeeCode
         name = "Directory Employee"

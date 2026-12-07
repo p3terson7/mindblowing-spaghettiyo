@@ -878,7 +878,7 @@ function Test-AuthJsonArrayNeedsInitialization {
     }
 
     try {
-        $parsed = if ($script:SaphirPerformanceEnabled) { Invoke-SaphirDiagnosticCall -Name "Auth.ParseInitializationJson" -Component "AuthService" -Type "json" -Path $Path -Action { $raw | ConvertFrom-Json -ErrorAction Stop } } else { $raw | ConvertFrom-Json -ErrorAction Stop }
+        $parsed = $raw | ConvertFrom-Json -ErrorAction Stop
     }
     catch {
         return $false
@@ -1181,7 +1181,6 @@ function Get-AuthenticatedUserFromRequest {
         if ($cacheAgeMs -lt $script:AuthenticatedUserRequestCacheTtlMs -and
             $cachedAuth.ExpiresAtUtc -gt $nowUtc -and
             $syncVersionMatches) {
-            if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "cache.authentication.hit" }
             return $cachedAuth.User
         }
 
@@ -1196,7 +1195,6 @@ function Get-AuthenticatedUserFromRequest {
         }
     }
 
-    if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "cache.authentication.miss" }
     $session = $null
     foreach ($candidateSession in @(Get-Sessions)) {
         if ([string]$candidateSession.tokenHash -ne $tokenHash) {

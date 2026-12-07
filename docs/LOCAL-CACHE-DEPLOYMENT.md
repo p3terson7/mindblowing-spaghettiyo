@@ -30,7 +30,7 @@ This creates the stable employee folder:
 \\server\department\Applications\SAPHIR-Distribution
 ```
 
-The only visible top-level installer is `Installer SAPHIR sur le Bureau.vbs`. Launcher internals and the icon live under `deployment/launcher`; the benchmark and migration guide live under `tools`. Administrative commands, including `scripts/backfill-compensation.ps1`, remain under `scripts`. A hidden root compatibility installer and version marker preserve older launchers' automatic updates. Obsolete root launch/stop files are moved to `deployment/legacy-bootstrap` during publication, not deleted. Employees use this `SAPHIR-Distribution` folder—not the source-code repository. It contains no production data or tests.
+The only visible top-level installer is `Installer SAPHIR sur le Bureau.vbs`. Launcher internals and the icon live under `deployment/launcher`. The employee importer (`scripts/import-saphir-employees.ps1`) and compensation backfill are under `scripts`, with guides under `tools`. A hidden root compatibility installer and version marker preserve older launchers' automatic updates. Obsolete root launch/stop files are moved to `deployment/legacy-bootstrap` during publication, not deleted. Previously published benchmark tools are moved to the sibling `SAPHIR-Retired-Tools` folder; existing release ZIPs are unchanged. Employees use `SAPHIR-Distribution`, not the source-code repository. It contains no production data or tests.
 
 If your department only exposes a mapped R: drive, use the equivalent command:
 

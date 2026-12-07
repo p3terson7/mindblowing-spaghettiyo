@@ -332,16 +332,7 @@ DATA** sont identiques avant/après (`2300b521…bcce15`). Aucun sous-dossier
 arrêtés et supprimés. Les rapports et copies baseline sous `output/` sont
 ignorés par Git et conservés pour comparaison.
 
-Pour reproduire :
-
-```powershell
-pwsh -NoProfile -Command '& ./scripts/benchmark-cold-dashboard.ps1 -NetworkDataFolder /Volumes/OvertimeTest/data -EmployeeCounts @(32,100,300,500) -Iterations 5 -Concurrency @(1) -ApplicationRoot output/cold-dashboard-baseline/app -ReportPath output/cold-dashboard-smb-before.json'
-pwsh -NoProfile -Command '& ./scripts/benchmark-cold-dashboard.ps1 -NetworkDataFolder /Volumes/OvertimeTest/data -EmployeeCounts @(32,100,300,500) -Iterations 5 -Concurrency @(8) -ReportPath output/cold-dashboard-smb-after.json'
-```
-
-Depuis Windows, remplacer le chemin monté par le chemin UNC du partage de test.
-Le harness utilise actuellement `pwsh` pour démarrer les backends de benchmark.
-Les tests de runtime Windows doivent être exécutés sur Windows séparément.
+Les commandes de benchmark de ce chantier ont été retirées. Les résultats restent présentés à titre historique. Les tests de runtime Windows doivent être exécutés sur Windows séparément.
 
 ### Régressions
 

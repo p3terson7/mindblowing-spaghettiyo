@@ -2,6 +2,8 @@
 
 Le script `scripts/import-saphir-employees.ps1` fonctionne dans PowerShell 5.1 ou 7. Il lit le `.xlsx` sans le modifier et sans installer de module Excel.
 
+Après un déploiement complet, ouvre `SAPHIR-Distribution` et lance le script depuis son dossier `scripts`. Le script est aussi disponible dans le dossier `scripts` de la version installée.
+
 ## Préparer le classeur
 
 - Rangée 1 : titre. Rangée 2 : en-têtes. À partir de la rangée 3 : une personne par rangée. Les rangées vides sont ignorées.

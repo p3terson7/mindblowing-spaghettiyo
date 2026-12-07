@@ -10,7 +10,6 @@ function Get-EmployeeReadContribution {
     $sources = @("employee:$employeeCode", "directory", "auth")
     if ($IncludeMonetary) { $sources += "compensation" }
     return (Invoke-ReadModelCache -Key $key -Dependencies $sources -Factory {
-        if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "cache.employee-contribution.recomputed" }
         $name = if ($User.displayName) { [string]$User.displayName } else { [string](Get-EmployeeName $employeeCode) }
         $role = Get-EffectiveUserRole -UserRecord $User
         $dataFile = Get-EmployeeDataFilePath -EmployeeCode $employeeCode
@@ -47,7 +46,6 @@ function Get-ScopedEmployeeReadContribution {
     if ($IncludeMonetary) { $sources += "compensation" }
     $key = "scoped-employee-contribution|$employeeCode|$ScopeIdentity|$IncludeMonetary|$Archived"
     return (Invoke-ReadModelCache -Key $key -Dependencies $sources -Factory {
-        if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "cache.employee-scope.recomputed" }
         $visible = @($Contribution.entries | Where-Object { $IsSuperAdmin -or $AccessModel.ProjectCodeSet.ContainsKey([string]$_.projectCode) })
         $canApprove = Test-CurrentUserCanApproveEmployeeRole -CurrentUser $CurrentUser -EmployeeRole ([string]$employee.role)
         $ownEntry = Test-CurrentUserMatchesEmployeeCode -CurrentUser $CurrentUser -EmployeeCode $employeeCode

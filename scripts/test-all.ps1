@@ -8,17 +8,12 @@ then recursively discovers every other test-*.ps1 file under tests/powershell,
 and finally every test-*.js file under tests/frontend. Test files are sorted by
 name inside each category.
 
-The optional performance benchmark uses only synthetic fixtures in the OS
-temporary directory. It is intentionally excluded from the default test run.
-
 .EXAMPLE
 ./scripts/test-all.ps1
 
 .EXAMPLE
 ./scripts/test-all.ps1 -Category PowerShell -Filter "*sync*", "*approval*"
 
-.EXAMPLE
-./scripts/test-all.ps1 -IncludeBenchmark -ReportPath ./output/test-baseline.json
 #>
 param(
     [ValidateSet("All", "Compatibility", "PowerShell", "JavaScript")]
@@ -33,8 +28,6 @@ param(
 
     [switch]$FailFast,
 
-    [switch]$IncludeBenchmark,
-
     [string]$ReportPath = ""
 )
 
@@ -46,12 +39,10 @@ $testsRoot = Join-Path -Path $repoRoot -ChildPath "tests"
 $powerShellTestsRoot = Join-Path -Path $testsRoot -ChildPath "powershell"
 $javaScriptTestsRoot = Join-Path -Path $testsRoot -ChildPath "frontend"
 $compatibilityTestName = "test-powershell51-compat.ps1"
-$benchmarkName = "benchmark-performance.ps1"
 $originalLocation = (Get-Location).Path
 $startedAtUtc = (Get-Date).ToUniversalTime()
 $suiteStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $results = @()
-$benchmarkReport = $null
 
 function Test-CategorySelected {
     param([Parameter(Mandatory = $true)][string]$Value)
@@ -174,20 +165,6 @@ function Get-SelectedTests {
         }
     }
 
-    if ($IncludeBenchmark) {
-        $benchmarkPath = Join-Path -Path $scriptDir -ChildPath $benchmarkName
-        if (-not (Test-Path -LiteralPath $benchmarkPath -PathType Leaf)) {
-            throw "Requested benchmark was not found: $benchmarkPath"
-        }
-
-        $selected += New-TestCase `
-            -Name $benchmarkName `
-            -Path $benchmarkPath `
-            -CategoryName "Benchmark" `
-            -Runtime "PowerShell" `
-            -Parameters @{ OutputFormat = "Json" }
-    }
-
     $duplicateNames = @($selected | Group-Object Name | Where-Object { $_.Count -gt 1 })
     if ($duplicateNames.Count -gt 0) {
         $duplicateSummary = (($duplicateNames | ForEach-Object { $_.Name }) -join ", ")
@@ -219,11 +196,6 @@ function Invoke-TestCase {
             if ($LASTEXITCODE -ne 0) {
                 throw "$($TestCase.Name) failed with exit code $LASTEXITCODE."
             }
-        }
-        elseif ($TestCase.Category -eq "Benchmark") {
-            $benchmarkJson = (& $TestCase.Path @testParameters | Out-String)
-            $script:benchmarkReport = $benchmarkJson | ConvertFrom-Json
-            Write-Host ("Benchmark captured: {0} workload result(s)." -f @($script:benchmarkReport.Results).Count)
         }
         else {
             & $TestCase.Path @testParameters | Out-Host
@@ -357,7 +329,6 @@ $runReport = [PSCustomObject]@{
         Categories       = @($Category)
         Filter           = @($Filter)
         Exclude          = @($Exclude)
-        IncludeBenchmark = [bool]$IncludeBenchmark
         FailFast         = [bool]$FailFast
     }
     Summary            = [PSCustomObject]@{
@@ -368,7 +339,6 @@ $runReport = [PSCustomObject]@{
         StoppedEarly = $stoppedEarly
     }
     Results            = @($results)
-    Benchmark          = $benchmarkReport
 }
 
 if (-not [string]::IsNullOrWhiteSpace($ReportPath)) {

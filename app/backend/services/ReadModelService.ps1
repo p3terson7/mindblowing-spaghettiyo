@@ -814,7 +814,6 @@ function Get-EmployeeDataSnapshot {
     if ($SkipProjection) { $cacheKey += "|raw" }
     if ($RawEntries) { $cacheKey += "|stored" }
     return (Invoke-ReadModelCache -Key $cacheKey -Dependencies @("directory", "auth") -Factory {
-        if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "cache.snapshot.assembled" }
         $employeesList = New-Object System.Collections.ArrayList
         $entriesByEmployee = @{}
         $flattenedEntriesList = New-Object System.Collections.ArrayList

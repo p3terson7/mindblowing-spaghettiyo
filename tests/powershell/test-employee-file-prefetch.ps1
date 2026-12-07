@@ -23,26 +23,20 @@ try {
     }, $true))
     Assert-Prefetch ($collectorAssignments.Count -eq 1) "Worker collector assignment was not found."
     $collectWorker = [scriptblock]::Create($collectorAssignments[0].Extent.Text)
-    $originalTracing = $script:SaphirPerformanceEnabled
-    try {
-        foreach ($tracing in @($false, $true)) {
-            $script:SaphirPerformanceEnabled = $tracing
-            foreach ($resultCount in @(1, 0, 2)) {
-                $results = @(for ($index = 0; $index -lt $resultCount; $index++) {
-                    [PSCustomObject]@{ path = "synthetic-worker-$index"; Count = $null }
-                })
-                $fakeShell = [PSCustomObject]@{ Results = $results }
-                $fakeShell | Add-Member -MemberType ScriptMethod -Name EndInvoke -Value { param($handle) return $this.Results }
-                $job = [PSCustomObject]@{ shell = $fakeShell; handle = $null }
-                . $collectWorker
-                Assert-Prefetch ($output -is [array]) "Worker results were unwrapped (tracing=$tracing, results=$resultCount)."
-                Assert-Prefetch ($output.Count -eq $resultCount) "Worker result count changed (tracing=$tracing, results=$resultCount)."
-                if ($resultCount -eq 1) {
-                    Assert-Prefetch ($null -eq $output[0].Count -and $output[0].path -eq "synthetic-worker-0") "Collector changed the worker result instead of preserving its array."
-                }
-            }
+    foreach ($resultCount in @(1, 0, 2)) {
+        $results = @(for ($index = 0; $index -lt $resultCount; $index++) {
+            [PSCustomObject]@{ path = "synthetic-worker-$index"; Count = $null }
+        })
+        $fakeShell = [PSCustomObject]@{ Results = $results }
+        $fakeShell | Add-Member -MemberType ScriptMethod -Name EndInvoke -Value { param($handle) return $this.Results }
+        $job = [PSCustomObject]@{ shell = $fakeShell; handle = $null }
+        . $collectWorker
+        Assert-Prefetch ($output -is [array]) "Worker results were unwrapped (results=$resultCount)."
+        Assert-Prefetch ($output.Count -eq $resultCount) "Worker result count changed (results=$resultCount)."
+        if ($resultCount -eq 1) {
+            Assert-Prefetch ($null -eq $output[0].Count -and $output[0].path -eq "synthetic-worker-0") "Collector changed the worker result instead of preserving its array."
         }
-    } finally { $script:SaphirPerformanceEnabled = $originalTracing }
+    }
     $paths = @(1..12 | ForEach-Object { Join-Path $fixture ("{0:000000000}_data.json" -f (710000 + $_)) })
     $script:TextFileCache = @{}; $script:FileMetadataCache = @{}
     Prime-EmployeeFileMetadata $paths

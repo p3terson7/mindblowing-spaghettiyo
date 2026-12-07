@@ -195,6 +195,7 @@ $runtimeRoot = Join-Path -Path $tempRoot -ChildPath "runtime"
 $dataRoot = Join-Path -Path $tempRoot -ChildPath "data"
 $serverProcess = $null
 $previousInstanceToken = [string]$env:SAPHIR_INSTANCE_TOKEN
+$previousTraceFlag = $env:SAPHIR_PERFORMANCE_TRACE
 $instanceToken = [Guid]::NewGuid().ToString("N")
 
 try {
@@ -291,6 +292,7 @@ try {
     $stdoutPath = Join-Path -Path $tempRoot -ChildPath "server.stdout.log"
     $stderrPath = Join-Path -Path $tempRoot -ChildPath "server.stderr.log"
     $env:SAPHIR_INSTANCE_TOKEN = $instanceToken
+    $env:SAPHIR_PERFORMANCE_TRACE = "1"
     $powerShellPath = Get-TestPowerShellExecutable
     Assert-TestPowerShellExecutableMatchesCurrentEdition -Path $powerShellPath -Description "Admin integration server"
     $serverProcess = Start-Process -FilePath $powerShellPath `
@@ -330,6 +332,7 @@ try {
         password = $adminPassword
     }
     Assert-Equal -Expected 200 -Actual $login.StatusCode -Message "Login failed."
+    Assert-True (-not $login.Headers["X-SAPHIR-Trace"]) "A stale environment flag must not re-enable performance traces."
     $token = [string]$login.Json.token
     Assert-True -Condition (-not [string]::IsNullOrWhiteSpace($token)) -Message "Login did not return a bearer token."
 
@@ -613,6 +616,7 @@ try {
 }
 finally {
     $env:SAPHIR_INSTANCE_TOKEN = $previousInstanceToken
+    $env:SAPHIR_PERFORMANCE_TRACE = $previousTraceFlag
     if ($null -ne $serverProcess -and -not $serverProcess.HasExited) {
         try {
             Invoke-TestHttpRequest `

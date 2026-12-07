@@ -70,6 +70,18 @@ $testRoot = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ("saphi
 $dataFolder = Join-Path -Path $testRoot -ChildPath "shared data"
 $outputRoot = Join-Path -Path $testRoot -ChildPath "output"
 $expandedRelease = Join-Path -Path $testRoot -ChildPath "expanded"
+$distributionRoot = Join-Path -Path $outputRoot -ChildPath "SAPHIR-Distribution"
+$retiredFiles = @('Benchmark SAPHIR.bat', 'tools/Benchmark SAPHIR.bat', 'scripts/start-performance-capture.ps1',
+    'scripts/analyze-performance-trace.ps1', 'scripts/benchmark-live-app.ps1',
+    'deployment/legacy-bootstrap/test-archive/Benchmark SAPHIR.bat')
+
+function Add-RetiredBenchmarkFixture {
+    foreach ($relativePath in $retiredFiles) {
+        $fixturePath = Join-Path $distributionRoot $relativePath
+        New-Item -ItemType Directory -Path (Split-Path -Parent $fixturePath) -Force | Out-Null
+        [IO.File]::WriteAllText($fixturePath, "previously deployed: $relativePath")
+    }
+}
 
 try {
     Assert-True -Condition ($publisherSource.IndexOf('[string]$drive.DisplayRoot', [System.StringComparison]::Ordinal) -ge 0) -Message "publisher must inspect the UNC DisplayRoot of mapped PowerShell drives"
@@ -80,21 +92,30 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $dataFolder "users.json"), '[{"hrmis":"000123456","gc179Profile":{"group":"AS","subGroup":"03","level":"1"}}]')
     [System.IO.File]::WriteAllText((Join-Path $dataFolder "000123456_data.json"), '[{"entryId":"preserve-existing-entry","status":"approved"}]')
     $dataFingerprintBefore = Get-TestDataFingerprint -Path $dataFolder
+    Add-RetiredBenchmarkFixture
     $result = & $publisherPath -OutputRoot $outputRoot -DataFolderPath $dataFolder -ReleaseId "package-test-a" -AllowLocalDataPath
-    $distributionRoot = Join-Path -Path $outputRoot -ChildPath "SAPHIR-Distribution"
     $manifestPath = Join-Path -Path $distributionRoot -ChildPath "deployment/current.json"
     $outerArchive = [IO.Compression.ZipFile]::OpenRead((Join-Path $outputRoot 'SAPHIR-Distribution-package-test-a.zip'))
     try {
         $outerNames = @($outerArchive.Entries | ForEach-Object { $_.FullName })
-        foreach ($required in @('Install SAPHIR Shortcut.vbs', 'launcher-version.txt', 'scripts/backfill-compensation.ps1', 'deployment/launcher/Install SAPHIR Shortcut.vbs')) {
+        foreach ($required in @('Install SAPHIR Shortcut.vbs', 'launcher-version.txt', 'scripts/backfill-compensation.ps1', 'scripts/import-saphir-employees.ps1', 'tools/IMPORT-EMPLOYES.md', 'deployment/launcher/Install SAPHIR Shortcut.vbs')) {
             Assert-True -Condition ($outerNames -contains $required) -Message "outer ZIP must include $required, even when hidden on Windows"
+        }
+        foreach ($obsolete in $retiredFiles) {
+            Assert-True -Condition ($outerNames -notcontains $obsolete) -Message "outer ZIP still includes retired tool $obsolete"
         }
         Assert-True -Condition (-not ($outerNames -contains 'Launch SAPHIR.vbs')) -Message 'outer ZIP must omit duplicate root launcher'
     } finally { $outerArchive.Dispose() }
 
     Assert-Equal -Expected $distributionRoot -Actual $result.DistributionFolder -Message "publisher must return the stable distribution folder"
-    foreach ($diagnosticFile in @("tools/Benchmark SAPHIR.bat", "scripts/start-performance-capture.ps1", "scripts/analyze-performance-trace.ps1", "scripts/benchmark-live-app.ps1", "scripts/backfill-compensation.ps1")) {
-        Assert-True -Condition (Test-Path -LiteralPath (Join-Path $distributionRoot $diagnosticFile) -PathType Leaf) -Message "deployment must expose $diagnosticFile for live captures"
+    foreach ($adminFile in @("scripts/import-saphir-employees.ps1", "tools/IMPORT-EMPLOYES.md", "scripts/backfill-compensation.ps1")) {
+        Assert-True -Condition (Test-Path -LiteralPath (Join-Path $distributionRoot $adminFile) -PathType Leaf) -Message "deployment must expose $adminFile"
+    }
+    $retiredRoot = @(Get-ChildItem -LiteralPath (Join-Path $outputRoot 'SAPHIR-Retired-Tools') -Directory)
+    Assert-Equal 1 $retiredRoot.Count "previously published benchmark tools must be archived together outside the distribution"
+    foreach ($obsolete in $retiredFiles) {
+        Assert-True -Condition (-not [IO.File]::Exists((Join-Path $distributionRoot $obsolete))) -Message "redeployment still exposes $obsolete"
+        Assert-Equal "previously deployed: $obsolete" ([IO.File]::ReadAllText((Join-Path $retiredRoot[0].FullName $obsolete))) "retired tool must be recoverable"
     }
     Assert-True -Condition (-not (Test-Path -LiteralPath (Join-Path $distributionRoot "Launch SAPHIR.vbs"))) -Message "duplicate launcher must not appear at the distribution root"
     Assert-True -Condition (Test-Path -LiteralPath (Join-Path $distributionRoot "deployment/launcher/SAPHIR Launcher.vbs") -PathType Leaf) -Message "distribution must contain the internal graphical launcher"
@@ -228,6 +249,12 @@ try {
     Assert-True -Condition (Test-Path -LiteralPath (Join-Path -Path $expandedRelease -ChildPath "app/frontend/assets/saphir-logo.png") -PathType Leaf) -Message "runtime UI must include the optimized SAPHIR logo"
     Assert-True -Condition (Test-Path -LiteralPath (Join-Path -Path $expandedRelease -ChildPath "docs/GC179.pdf") -PathType Leaf) -Message "runtime must include the GC179 template"
     Assert-True -Condition (Test-Path -LiteralPath (Join-Path $expandedRelease "scripts/backfill-compensation.ps1") -PathType Leaf) -Message "runtime must include the manual compensation backfill script"
+    Assert-Utf8Bom -Path (Join-Path $expandedRelease "scripts/import-saphir-employees.ps1") -Message "runtime must include the employee importer with Windows-readable encoding"
+    Assert-Equal (Get-FileHash -LiteralPath (Join-Path $distributionRoot "scripts/import-saphir-employees.ps1")).Hash (Get-FileHash -LiteralPath (Join-Path $expandedRelease "scripts/import-saphir-employees.ps1")).Hash "shared and installed importers must match"
+    Assert-True -Condition ([IO.File]::Exists((Join-Path $expandedRelease "docs/IMPORT-EMPLOYES.md"))) -Message "runtime must include the employee import guide"
+    foreach ($obsolete in $retiredFiles + @("app/backend/lib/PerformanceTrace.ps1", "app/backend/lib/PerformanceTraceWriter.cs")) {
+        Assert-True -Condition (-not [IO.File]::Exists((Join-Path $expandedRelease $obsolete))) -Message "runtime still contains retired code: $obsolete"
+    }
     foreach ($updateFile in @('scripts/update-launcher.ps1', 'scripts/lib/LauncherUpdate.ps1', 'scripts/launcher-origin.json', 'app/backend/services/ReviewService.ps1')) {
         Assert-True -Condition ([IO.File]::Exists((Join-Path $expandedRelease $updateFile))) -Message "published runtime is missing $updateFile"
     }
@@ -264,6 +291,7 @@ try {
     Set-Content -LiteralPath $distributionInstallerPath -Value "' legacy transition fixture" -Encoding ASCII -Force
     [IO.File]::WriteAllText((Join-Path $distributionRoot "Launch SAPHIR.bat"), '@echo old-launcher')
     Remove-Item -LiteralPath $distributionLayoutResolverPath -Force
+    Add-RetiredBenchmarkFixture
 
     $manifestBeforeBootstrapOnly = [System.IO.File]::ReadAllBytes($manifestPath)
     $releaseNamesBeforeBootstrapOnly = @(
@@ -277,6 +305,9 @@ try {
             ForEach-Object { "{0}={1}" -f $_.Name, ((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()) }
     )
     $bootstrapOnlyResult = & $publisherPath -OutputRoot $outputRoot -BootstrapOnly -NoZip
+    foreach ($obsolete in $retiredFiles) {
+        Assert-True -Condition (-not [IO.File]::Exists((Join-Path $distributionRoot $obsolete))) -Message "bootstrap-only publication still exposes $obsolete"
+    }
     Assert-True -Condition ([bool]$bootstrapOnlyResult.BootstrapOnly) -Message "bootstrap-only publication must identify its non-release result"
     Assert-True -Condition ([string]::IsNullOrWhiteSpace([string]$bootstrapOnlyResult.ReleasePackage)) -Message "bootstrap-only publication must not create an application release"
     Assert-True `

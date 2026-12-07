@@ -29,7 +29,6 @@ function Get-ProjectStatisticsEntriesSnapshot {
             catch {
                 # Enumeration is optional; direct file reads retain their normal
                 # freshness/error behavior when listing the share is unavailable.
-                if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "cache.metadata.batch.fallback" }
             }
         }
         foreach ($user in $users) {
@@ -104,6 +103,5 @@ function ConvertTo-ProjectEntryAccessProjection {
     $normalized = ConvertTo-EmployeeFileReadEntry -Entry $Entry.rawEntry
     $projection = New-EmployeeEntryProjectionForAccessModel -EmployeeCode $employeeCode -EmployeeName ([string]$Entry.employeeName) -Entry $normalized -ModifyProjectCodeSet $ModifyAccessModel.ProjectCodeSet -EmployeeRole ([string]$Entry.employeeRole) -IsSuperAdmin:$IsSuperAdmin -CanApproveEmployeeRole:([bool]$CanApproveByEmployee[$employeeCode])
     $projection | Add-Member -NotePropertyName employeeArchived -NotePropertyValue ([bool]$Entry.employeeArchived) -Force
-    if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind "project.entry.detail.projected" }
     return $projection
 }

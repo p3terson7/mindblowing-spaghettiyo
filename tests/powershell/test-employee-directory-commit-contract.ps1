@@ -240,7 +240,7 @@ function Invoke-RouteDirectoryService {
 }
 
 function Add-EmployeeDirectoryRecord {
-    param([string]$EmployeeCode, [string]$DisplayName, [string]$InitialPassword, [bool]$MustChangePassword, [string]$Role, $TimeEntryTypes, $Gc179Profile)
+    param([string]$EmployeeCode, [string]$DisplayName, [string]$InitialPassword, [bool]$MustChangePassword, [string]$Role, $TimeEntryTypes, $Gc179Profile, [switch]$CreateOnly)
     return (Invoke-RouteDirectoryService)
 }
 function Update-EmployeeDirectoryRecord {
@@ -356,7 +356,7 @@ function Invoke-EmployeeDirectoryRoute {
         HttpMethod = $httpMethod
         Url = [PSCustomObject]@{ AbsolutePath = $absolutePath }
     }
-    $response = [PSCustomObject]@{}
+    $response = [PSCustomObject]@{ Headers = @{} }
     for ($routeRun = 0; $routeRun -lt 1; $routeRun++) {
         . (Join-Path -Path $repoRoot -ChildPath $routePath)
     }

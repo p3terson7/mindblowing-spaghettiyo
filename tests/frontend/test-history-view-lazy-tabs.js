@@ -76,31 +76,14 @@ function renderCards(items) {
   )).join("");
 }
 
-function median(values) {
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
-function measure(action, iterations = 9) {
-  action();
-  const samples = [];
-  let result;
-  for (let index = 0; index < iterations; index += 1) {
-    const startedAt = performance.now();
-    result = action();
-    samples.push(performance.now() - startedAt);
-  }
-  return { milliseconds: median(samples), result };
-}
-
-const legacy = measure(() => [
+const legacy = [
   renderCards(categories.all),
   renderCards(categories.add),
   renderCards(categories.update),
   renderCards(categories.approval),
   renderCards(categories.delete),
-].join(""));
-const lazy = measure(() => renderCards(categories.all));
+].join("");
+const lazy = renderCards(categories.all);
 
 const legacyMountedCards = categories.all.length
   + categories.add.length
@@ -109,8 +92,6 @@ const legacyMountedCards = categories.all.length
   + categories.delete.length;
 assert.equal(legacyMountedCards, 10000, "Synthetic legacy fixture should mount all and categorized copies");
 assert.equal(categories.all.length, 5000, "Lazy all-tab fixture should mount one copy per record");
-assert.ok(lazy.result.length < legacy.result.length * 0.6, "Lazy active-tab markup should be materially smaller");
+assert.ok(lazy.length < legacy.length * 0.6, "Lazy active-tab markup should be materially smaller");
 
 console.log("History lazy-tab test passed.");
-console.log(`Synthetic initial render (5,000 entries): ${legacy.milliseconds.toFixed(2)} ms legacy vs ${lazy.milliseconds.toFixed(2)} ms lazy.`);
-console.log(`Mounted cards: ${legacyMountedCards} legacy vs ${categories.all.length} lazy; HTML: ${(legacy.result.length / 1024).toFixed(1)} KiB vs ${(lazy.result.length / 1024).toFixed(1)} KiB.`);

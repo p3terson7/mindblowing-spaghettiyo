@@ -73,7 +73,6 @@ function Get-ReviewEntryIndex {
                     $pending[$i] = ($status -eq 'pending' -and (Test-EntryPendingApproval -Entry $entry))
                     $projectCode = [string]$entry.projectCode
                     if ($projectCode) { $contributionProjectCodes[$projectCode] = $true }
-                    if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind 'review.entry.indexed' }
                 }
                 return [PSCustomObject]@{
                     entries = $entries; statuses = $statuses; pending = $pending; attention = $attention
@@ -189,7 +188,6 @@ function New-ReviewPage {
     $resolved = [Math]::Min($Page, $pages)
     $items = @(foreach ($row in @($sorted | Select-Object -Skip (($resolved - 1) * 25) -First 25)) {
         if (-not $rolePermissions.ContainsKey($row.employeeRole)) { $rolePermissions[$row.employeeRole] = Test-CurrentUserCanApproveEmployeeRole -CurrentUser $CurrentUser -EmployeeRole $row.employeeRole }
-        if ($script:SaphirPerformanceEnabled) { Add-SaphirPerformanceOperation -Kind 'review.entry.projected' }
         # Preserve saved amount pills on explicitly viewed approved cards.
         # Pending pages never need monetary projections or salary calculations.
         $isOwnEntry = ($ownEmployeeCode -and $row.employeeCode.Trim() -eq $ownEmployeeCode)

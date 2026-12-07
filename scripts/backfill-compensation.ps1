@@ -19,8 +19,6 @@ if ($Apply -and -not $AppStopped) { throw "Stop SAPHIR on ALL computers, then su
 $dataRoot = (Resolve-Path -LiteralPath $DataFolder -ErrorAction Stop).ProviderPath
 if (-not [IO.Directory]::Exists($dataRoot)) { throw "DataFolder must be an existing DATA directory." }
 $backendRoot = Join-Path $ApplicationRoot "backend"
-$script:SaphirPerformanceEnabled = $false
-$script:SaphirPerformanceRecord = $null
 $script:sharedFolder = $dataRoot
 $script:lockFolder = Join-Path $dataRoot ".locks"
 $script:compensationGridFile = Join-Path $dataRoot "compensation-grid.json"

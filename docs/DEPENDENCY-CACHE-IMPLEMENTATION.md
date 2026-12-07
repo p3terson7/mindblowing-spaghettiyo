@@ -309,19 +309,4 @@ des contributions déjà cachées.
   cold-start. Les caches restent non thread-safe.
 - Aucun commit/push ni changement de release n'est inclus dans cette demande.
 
-Pour reproduire le comparatif SMB :
-
-```powershell
-pwsh -NoProfile -File scripts/audit-smb-performance.ps1 `
-  -NetworkDataFolder /Volumes/OvertimeTest/data `
-  -ApplicationRoot output/cache-coherence-baseline/app `
-  -CoherenceIterations 10 -ReportPath output/cache-coherence-smb-before.json
-
-pwsh -NoProfile -File scripts/audit-smb-performance.ps1 `
-  -NetworkDataFolder /Volumes/OvertimeTest/data `
-  -CoherenceIterations 10 -ReportPath output/cache-coherence-smb-after.json
-```
-
-Pour comparer, utiliser aussi `-ApplicationRoot <copie-de-la-baseline>/app`
-avec le même partage et les mêmes paramètres. Le harness crée et nettoie ses
-sous-dossiers UUID; il ne modifie pas les données existantes à la racine DATA.
+Le comparatif et son protocole sont historiques. Le script de mesure n’est plus livré.

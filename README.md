@@ -690,7 +690,7 @@ La suite complète se lance maintenant avec une seule commande :
 
 Elle exécute l'audit PowerShell 5.1, tous les tests PowerShell, puis tous les
 tests JavaScript, dans le même ordre que la CI Windows. Les options de filtrage,
-les rapports JSON, les fixtures isolées et la baseline de performance sont
+les rapports JSON et les fixtures isolées sont
 documentés dans [`docs/TESTING.md`](docs/TESTING.md).
 
 Le projet doit rester compatible avec Windows PowerShell 5.1. Cela veut dire qu’il faut éviter certaines syntaxes modernes de PowerShell 7, par exemple :

@@ -406,7 +406,7 @@ Tests pivots : `test-file-store-multiprocess.ps1`,
 `test-auth-cache-file-revision.ps1`, `test-auth-route-reliability.ps1`,
 `test-route-sync-publication.ps1`, `test-single-entry-approval.ps1`,
 `test-self-punch-work-comment.ps1`, `test-project-workspace-read-model.ps1`,
-`test-monetary-read-model-projections.ps1` et `test-performance-trace.ps1`.
+`test-monetary-read-model-projections.ps1`.
 
 Les tests existants ne prouvent pas une couverture exhaustive des helpers
 externes de mutation. Ajouter notamment les tests de publication session et
@@ -437,29 +437,7 @@ poste de travail.
 16. **Concurrence maintenant ?** Réduire I/O d'abord : différence froid/chaud montre un gros potentiel. Réévaluer file/p95 ensuite; concurrence sûre implique changement de contexte/ownership mémoire et dispatch, pas juste un job.
 17. **Préparer .NET/DB sans surcouche ?** Garder modules purs, rendre entrées/sorties de services explicites, centraliser stockage/transaction/publication; conserver contrats et tests. Pas de DAO générique ni réécriture frontend nécessaire.
 
-## Reproduire
-
-Partage monté et accessible, puis depuis la racine du dépôt :
-
-```powershell
-pwsh -NoProfile -File scripts/audit-smb-performance.ps1 `
-  -NetworkDataFolder /Volumes/OvertimeTest/data `
-  -ReportPath output/smb-audit.json
-
-pwsh -NoProfile -File scripts/test-all.ps1
-```
-
-Sous Windows, donner le chemin UNC ou le lecteur de test réellement monté.
-Le harness exige un dossier DATA existant et crée son propre sous-dossier;
-ne pas modifier son comportement pour écrire les fixtures à la racine DATA.
-
-Pour tracer un serveur manuellement, définir `SAPHIR_PERF_TRACE=1` avant de le
-démarrer. Une ligne stdout `SAPHIR_PERF` par requête contient durées, compteur
-d'opérations et identifiant de corrélation `X-SAPHIR-Trace`. Aucun contenu,
-mot de passe, token ou chemin de fichier n'est journalisé par ces traces.
-Les traces normales de l'application sont indépendantes de ce dispositif.
-La trace n'est pas thread-safe pour de futurs runspaces; ne pas la partager
-sans adapter son ownership.
+Les résultats ci-dessus sont historiques. Les scripts de mesure et la trace embarquée ont été retirés. La suite fonctionnelle se lance avec `pwsh -NoProfile -File scripts/test-all.ps1`.
 
 ## Point d'arrêt
 

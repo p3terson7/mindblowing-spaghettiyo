@@ -1488,13 +1488,13 @@ function getLookupCacheScopeKey() {
 
 function parseResponse(response) {
   if (!response.ok) {
-    return (typeof window !== "undefined" && window.SaphirPerformance ? window.SaphirPerformance.readText(response) : response.text()).then(text => {
+    return response.text().then(text => {
       if (!text) {
         throw new Error(t("error.requestFailedStatus", { status: response.status }));
       }
 
       try {
-        const payload = typeof window !== "undefined" && window.SaphirPerformance ? window.SaphirPerformance.parseJson(text) : JSON.parse(text);
+        const payload = JSON.parse(text);
         throw new Error(payload.error || text);
       } catch (error) {
         if (error instanceof SyntaxError) {
@@ -1505,11 +1505,11 @@ function parseResponse(response) {
     });
   }
 
-  return (typeof window !== "undefined" && window.SaphirPerformance ? window.SaphirPerformance.readText(response) : response.text()).then(text => {
+  return response.text().then(text => {
     if (!text) {
       return {};
     }
-    return typeof window !== "undefined" && window.SaphirPerformance ? window.SaphirPerformance.parseJson(text) : JSON.parse(text);
+    return JSON.parse(text);
   });
 }
 

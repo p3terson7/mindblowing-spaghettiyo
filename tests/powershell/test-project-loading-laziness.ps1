@@ -140,10 +140,11 @@ try {
     # A complete metadata-only request must not open any employee entry file.
     function Get-CachedEmployeeEntriesForFile { throw "Administrator choices must not read overtime files." }
     $request = [PSCustomObject]@{ HttpMethod = "GET"; Url = [uri]"http://localhost/employees?scope=all&includeStats=false" }
-    $response = [PSCustomObject]@{}; $currentUser = $manager
+    $response = [PSCustomObject]@{ Headers = @{} }; $currentUser = $manager
     $script:lookupJson = ""
     function respondWithSuccess { param($Response, $Message) $script:lookupJson = $Message }
     for ($run = 0; $run -lt 1; $run++) { . (Join-Path $repo "app/backend/routes/employee/list.routes.ps1") }
+    Assert-ProjectLoading ($response.Headers["X-SAPHIR-Employee-Create-Only"] -eq "1") "The directory route did not advertise safe account creation."
     $lookup = @($script:lookupJson | ConvertFrom-Json)
     Assert-ProjectLoading ($lookup.Count -eq 5 -and @($lookup | Where-Object { $_.statsLoaded -ne $false -or $_.PSObject.Properties.Name -contains "monetary" }).Count -eq 0) "Project editor lookup computed statistics or lost archived references."
     Write-Host "Projects lazy loading passed: lean portfolio, period/project scope, compact detail, cache freshness, permissions and metadata-only editor."
