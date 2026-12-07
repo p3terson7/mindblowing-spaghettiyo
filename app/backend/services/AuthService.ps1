@@ -1474,7 +1474,8 @@ function Ensure-EmployeeUser {
         [bool]$MustChangePassword = $true,
         [string]$Role = "employee",
         $TimeEntryTypes = @("overtime"),
-        $Gc179Profile = $null
+        $Gc179Profile = $null,
+        [switch]$CreateOnly
     )
 
     Assert-Gc179ProfileClassificationInput -Profile $Gc179Profile
@@ -1537,12 +1538,13 @@ function Ensure-EmployeeUser {
                 temporaryPassword = $null
             }
         }
-        elseif (-not [bool]$targetUser.disabled) {
+        elseif ($CreateOnly -or -not [bool]$targetUser.disabled) {
+            $existingAccountMessage = if ($CreateOnly) { "An employee account already exists for this code." } else { "An active employee account already exists for this code." }
             return [PSCustomObject]@{
                 updated           = $false
                 created           = $false
                 reactivated       = $false
-                error             = "An active employee account already exists for this code."
+                error             = $existingAccountMessage
                 temporaryPassword = $null
             }
         }

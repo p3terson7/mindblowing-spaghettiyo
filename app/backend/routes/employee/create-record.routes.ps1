@@ -6,6 +6,7 @@
             }
 
             try {
+                $response.Headers["Cache-Control"] = "no-store"
                 $payload = Read-JsonRequestBody -Request $request
                 $employeeCode = if ($null -ne $payload) { [string]$payload.code } else { "" }
                 $displayName = if ($null -ne $payload) { [string]$payload.name } else { "" }
@@ -17,6 +18,7 @@
                 if ($null -ne $payload -and ($payload.PSObject.Properties.Name -contains "mustChangePassword")) {
                     $mustChangePassword = [bool]$payload.mustChangePassword
                 }
+                $createOnly = $null -ne $payload -and $payload.createOnly -is [bool] -and $payload.createOnly
 
                 if ([string]::IsNullOrWhiteSpace($employeeCode) -or [string]::IsNullOrWhiteSpace($displayName)) {
                     respondWithError $response 400 "Employee code and name are required."
@@ -34,7 +36,7 @@
                     continue
                 }
 
-                $createResult = Add-EmployeeDirectoryRecord -EmployeeCode $employeeCode -DisplayName $displayName -InitialPassword $initialPassword -MustChangePassword $mustChangePassword -Role $role -TimeEntryTypes $timeEntryTypes -Gc179Profile $gc179Profile
+                $createResult = Add-EmployeeDirectoryRecord -EmployeeCode $employeeCode -DisplayName $displayName -InitialPassword $initialPassword -MustChangePassword $mustChangePassword -Role $role -TimeEntryTypes $timeEntryTypes -Gc179Profile $gc179Profile -CreateOnly:$createOnly
                 if (-not $createResult.updated) {
                     $errorMessage = if ($createResult.error) { [string]$createResult.error } else { "Unable to create employee." }
                     respondWithError $response 400 $errorMessage

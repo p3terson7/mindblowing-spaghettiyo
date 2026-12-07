@@ -19,6 +19,7 @@
 
         # GET /employees: Return employee list
         if ($request.HttpMethod -eq "GET" -and $request.Url.AbsolutePath -eq "/employees") {
+            $response.Headers["X-SAPHIR-Employee-Create-Only"] = "1"
             $query = [System.Web.HttpUtility]::ParseQueryString($request.Url.Query)
             $scope = [string]$query["scope"]
             $includeDisabled = $false

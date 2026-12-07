@@ -583,10 +583,11 @@ function Add-EmployeeDirectoryRecord {
         [bool]$MustChangePassword = $true,
         [string]$Role = "employee",
         $TimeEntryTypes = @("overtime"),
-        $Gc179Profile = $null
+        $Gc179Profile = $null,
+        [switch]$CreateOnly
     )
 
-    $userResult = Ensure-EmployeeUser -EmployeeCode $EmployeeCode -DisplayName $DisplayName -InitialPassword $InitialPassword -MustChangePassword $MustChangePassword -Role $Role -TimeEntryTypes $TimeEntryTypes -Gc179Profile $Gc179Profile
+    $userResult = Ensure-EmployeeUser -EmployeeCode $EmployeeCode -DisplayName $DisplayName -InitialPassword $InitialPassword -MustChangePassword $MustChangePassword -Role $Role -TimeEntryTypes $TimeEntryTypes -Gc179Profile $Gc179Profile -CreateOnly:$CreateOnly
     if (-not $userResult.updated) {
         return $userResult
     }

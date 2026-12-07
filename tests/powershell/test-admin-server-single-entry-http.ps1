@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 function Assert-True {
     param(
@@ -61,6 +61,51 @@ function Write-TestJson {
 
     $json = ConvertTo-Json -InputObject $Value -Depth $Depth
     [System.IO.File]::WriteAllText($Path, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function New-TestEmployeeWorkbook {
+    param([string]$Path, [object[]]$Rows)
+    # Minimal OOXML fixture: workbook relationships, inline and shared text,
+    # and numeric cells whose display padding is not stored in the ZIP.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $headers = @(("NOM DE FAMILLE Pr" + [char]0xE9 + "nom"), "SIGRH", "CIDP", "GROUPE", "SOUS-GROUPE", ([string][char]0xC9 + "CHELON"), ("TEMPS COMPRIM" + [char]0xC9))
+        $rowsXml = '<row r="1"><c r="A1" t="inlineStr"><is><t>Staff import fixture</t></is></c></row>'
+        $line = 1
+        foreach ($row in @((,$headers) + $Rows)) {
+            $line++
+            $rowsXml += '<row r="' + $line + '">'
+            for ($column = 0; $column -lt $row.Count; $column++) {
+                $address = [string][char](65 + $column) + $line
+                $value = $row[$column]
+                if ($null -eq $value) { continue }
+                if ($value -is [int]) {
+                    $rowsXml += '<c r="' + $address + '"><v>' + $value + '</v></c>'
+                }
+                elseif ($value -eq "#shared") {
+                    $rowsXml += '<c r="' + $address + '" t="s"><v>0</v></c>'
+                }
+                else {
+                    $safe = [Security.SecurityElement]::Escape([string]$value)
+                    $rowsXml += '<c r="' + $address + '" t="inlineStr"><is><t>' + $safe + '</t></is></c>'
+                }
+            }
+            $rowsXml += '</row>'
+        }
+        $parts = @{
+            "xl/workbook.xml" = '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Personnel" sheetId="1" r:id="rId1"/></sheets></workbook>'
+            "xl/_rels/workbook.xml.rels" = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>'
+            "xl/worksheets/sheet1.xml" = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + $rowsXml + '</sheetData></worksheet>'
+            "xl/sharedStrings.xml" = '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><r><t xml:space="preserve">DE LA RIVE </t></r><r><t>Anne-Marie</t></r></si></sst>'
+        }
+        foreach ($part in $parts.GetEnumerator()) {
+            $writer = [IO.StreamWriter]::new($archive.CreateEntry($part.Key).Open(), [Text.UTF8Encoding]::new($false))
+            try { $writer.Write($part.Value) }
+            finally { $writer.Dispose() }
+        }
+    }
+    finally { $archive.Dispose() }
 }
 
 function Invoke-TestHttpRequest {
@@ -481,7 +526,90 @@ try {
     $schemaPath = Join-Path -Path $dataRoot -ChildPath "data-schema.json"
     Assert-True -Condition (Test-Path -LiteralPath $schemaPath -PathType Leaf) -Message "The server lost the fixture's DATA schema contract."
 
-    Write-Host "Admin server HTTP integration passed: real login and singleton read/manual-add/approve/reject wiring are correct."
+    # Exercise the importer against this running, isolated SAPHIR server.
+    $importScript = Join-Path $repoRoot "scripts/import-saphir-employees.ps1"
+    $importOptions = @{
+        BaseUrl = "$baseUri/"
+        Credential = [PSCredential]::new("integration-admin", (ConvertTo-SecureString $adminPassword -AsPlainText -Force))
+        SheetName = "Personnel"
+        SessionOnly = $true
+    }
+    $archivedCode = "000765431"
+    $account = Invoke-TestHttpRequest -Method POST -Uri "$baseUri/employees" -Token $token -Body @{
+        code = $archivedCode; name = "Archived Fixture"; gc179Profile = @{ pri = "055210002" }
+    }
+    Assert-Equal 200 $account.StatusCode "Unable to seed an account for archiving."
+    $archived = Invoke-TestHttpRequest -Method DELETE -Uri "$baseUri/employees/$archivedCode" -Token $token
+    Assert-Equal 200 $archived.StatusCode "Unable to archive the fixture account."
+
+    $beforeImport = [IO.File]::ReadAllText($usersPath)
+    $strictCreate = Invoke-TestHttpRequest -Method POST -Uri "$baseUri/employees" -Token $token -Body @{
+        code = $archivedCode; name = "Must not reactivate"; createOnly = $true
+    }
+    Assert-Equal 400 $strictCreate.StatusCode "Create-only POST reactivated an archived account."
+    Assert-Equal $beforeImport ([IO.File]::ReadAllText($usersPath)) "Create-only POST changed an archived account."
+
+    $excelRows = @(
+        ,@("#shared", 765430, 55210001, "CR", 4, 2, "OUI")
+        ,@("MARTIN Lucas", $archivedCode, "055210002", "CR", "04", "02", "NON")
+        ,@("ACTIF Camille", $employeeCode, "055210003", "CR", "04", "01", "NON")
+        ,@($null, $null, $null, $null, $null, $null, $null)
+        ,@("ROY, Jean-Paul", "000765432", "055 210 004", "AS", "03", "1", "NON")
+    )
+    $invalidWorkbook = Join-Path $tempRoot "employees-invalid.xlsx"
+    New-TestEmployeeWorkbook $invalidWorkbook ($excelRows + (,@("DUPLICATE Alex", "000765430", "055210006", "CR", "04", "02", "OUI")))
+    $invalidFailed = $false
+    try { & $importScript $invalidWorkbook @importOptions -Apply | Out-Null }
+    catch {
+        if ($_.Exception.Message -notlike "*Corrige les 1*") { throw }
+        $invalidFailed = $true
+    }
+    Assert-True $invalidFailed "Duplicate SIGRH should prevent all writes."
+    Assert-Equal $beforeImport ([IO.File]::ReadAllText($usersPath)) "A workbook with invalid rows changed the directory."
+
+    $conflictWorkbook = Join-Path $tempRoot "employees-conflict.xlsx"
+    New-TestEmployeeWorkbook $conflictWorkbook (,@("CONFLICT Alex", "000765440", "055210002", "CR", "04", "02", "OUI"))
+    $conflictFailed = $false
+    try { & $importScript $conflictWorkbook @importOptions -Apply | Out-Null }
+    catch {
+        if ($_.Exception.Message -notlike "*CIDP est d*associ*un autre SIGRH*") { throw }
+        $conflictFailed = $true
+    }
+    Assert-True $conflictFailed "A new SIGRH with an existing CIDP should prevent all writes."
+    Assert-Equal $beforeImport ([IO.File]::ReadAllText($usersPath)) "A conflicting CIDP changed the directory."
+
+    $workbook = Join-Path $tempRoot "employees.xlsx"
+    New-TestEmployeeWorkbook $workbook $excelRows
+    $preview = & $importScript $workbook -SheetName "Personnel"
+    Assert-Equal 4 $preview.LignesValides "Header, data and blank row detection was incorrect."
+    Assert-Equal $beforeImport ([IO.File]::ReadAllText($usersPath)) "Preview changed the directory."
+    $checked = & $importScript $workbook @importOptions -CheckExisting
+    Assert-Equal 2 $checked.ComptesExistants "The preview did not recognize both existing accounts."
+
+    $result = & $importScript $workbook @importOptions -Apply
+    Assert-Equal 2 $result.ComptesCréés "Import did not create both new users."
+    Assert-True (-not $result.Interrompu) "The import unexpectedly stopped."
+    Assert-Equal 2 $result.Credentials.Count "The import did not return the two temporary credentials."
+    Assert-Equal 2 (@($result.Credentials | ForEach-Object { $_.GetNetworkCredential().Password } | Sort-Object -Unique).Count) "Employees must receive different temporary passwords."
+    $directory = @([IO.File]::ReadAllText($usersPath) | ConvertFrom-Json)
+    $user = $directory | Where-Object employeeCode -eq "000765430"
+    Assert-Equal "Anne-Marie DE LA RIVE" $user.displayName "Compound surname was parsed incorrectly."
+    Assert-Equal "DE LA RIVE" $user.gc179Profile.surname "GC179 surname was parsed incorrectly."
+    Assert-Equal "055 210 001" $user.gc179Profile.pri "The numerically stored CIDP lost its leading zero."
+    Assert-Equal "04" $user.gc179Profile.subGroup "The numeric subgroup lost its padding."
+    Assert-Equal "02" $user.gc179Profile.level "The numeric step lost its padding."
+    Assert-Equal $true $user.gc179Profile.compressedWorkWeek "OUI was not stored as a compressed schedule."
+    Assert-Equal "employee" $user.role "The imported user received inappropriate permissions."
+    Assert-Equal $true $user.mustChangePassword "The temporary password does not have to be changed."
+    $regularUser = $directory | Where-Object employeeCode -eq "000765432"
+    Assert-Equal $false $regularUser.gc179Profile.compressedWorkWeek "NON was not stored as a regular schedule."
+    Assert-Equal $true ($directory | Where-Object employeeCode -eq $archivedCode).disabled "A rerunnable import must not reactivate archives."
+    $afterImport = [IO.File]::ReadAllText($usersPath)
+    $again = & $importScript $workbook @importOptions -Apply
+    Assert-Equal 0 $again.ComptesCréés "Rerunning the importer should not recreate users."
+    Assert-Equal $afterImport ([IO.File]::ReadAllText($usersPath)) "Rerunning the importer changed existing profiles."
+
+    Write-Host "Admin server HTTP integration passed: entry mutations, Excel employee import, preview and existing account protection."
 }
 finally {
     $env:SAPHIR_INSTANCE_TOKEN = $previousInstanceToken
